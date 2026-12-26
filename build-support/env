@@ -1,0 +1,2 @@
+export LD_LIBRARY_PATH=$PWD/dep/usr/lib/x86_64-linux-gnu; export PATH=$PWD/dep/usr/bin:$PWD/dep/usr/lib/qt6/libexec:$PWD/dep/usr/lib/qt6/bin:$PATH
+export PATH="$HOME/.local/bin:$PATH"

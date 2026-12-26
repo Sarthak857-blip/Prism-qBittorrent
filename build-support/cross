@@ -1,0 +1,4 @@
+. ./env
+set -e
+cmake -S native -B buildw -G Ninja -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres -DCMAKE_CXX_FLAGS="-mcrtdll=ucrt" -DCMAKE_C_FLAGS="-mcrtdll=ucrt" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" -DCMAKE_EXE_LINKER_FLAGS="-s -static-libstdc++"
+ninja -C buildw -j6 -k4

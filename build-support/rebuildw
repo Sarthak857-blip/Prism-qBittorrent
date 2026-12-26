@@ -1,0 +1,5 @@
+. ./env
+set -e
+ninja -C buildw -j4
+python petest.py
+python verify.py

@@ -1,0 +1,9 @@
+{
+  "name": "prism-desktop-assets",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-2.0-or-later",
+  "dependencies": {
+    "lucide-static": "1.96.0"
+  }
+}
