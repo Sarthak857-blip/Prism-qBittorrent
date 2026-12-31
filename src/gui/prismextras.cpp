@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QBoxLayout>
 #include <QCheckBox>
+#include <QButtonGroup>
 #include <QDialog>
 #include <QSortFilterProxyModel>
 #include <QStyledItemDelegate>
@@ -109,7 +110,7 @@ namespace
                 if (!apply)
                     return false;
                 const auto hwnd = reinterpret_cast<HWND>(window->winId());
-                const BOOL dark = TRUE;
+                const BOOL dark = Prism::light() ? FALSE : TRUE;
                 const DWORD backdrop = DWMSBT_MAINWINDOW;
                 const QColor tone = window->palette().color(QPalette::Highlight).darker(155);
                 const COLORREF edge = RGB(tone.red(), tone.green(), tone.blue());
@@ -117,7 +118,7 @@ namespace
                 apply(hwnd, DWMWA_BORDER_COLOR, &edge, sizeof(edge));
                 if (FAILED(apply(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop))))
                 {
-                    const COLORREF caption = RGB(12, 15, 26);
+                    const COLORREF caption = Prism::light() ? RGB(224, 240, 255) : RGB(12, 15, 26);
                     apply(hwnd, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
                 }
             }
@@ -204,7 +205,7 @@ void Prism::setupTools(QToolBar *tools, QMenu *view, QAction *options, QAction *
 Prism::Inspector::Inspector(QWidget *parent)
     : QWidget(parent)
 {
-    setFixedHeight(std::max(146, fontMetrics().height() * 6 + 50));
+    setFixedHeight(std::max(96, fontMetrics().height() * 4 + 26));
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     refresh(nullptr);
 }
@@ -225,8 +226,9 @@ void Prism::Inspector::refresh(const BitTorrent::Torrent *torrent)
                 ? u"∞"_s : Utils::String::fromDouble(torrent->realRatio(), 2)};
     }
     setToolTip(m_name.isEmpty() ? QString() : Qt::convertFromPlainText(m_name + u'\n' + m_path));
-    setAccessibleName(torrent ? tr("%1, %2, download %3, upload %4, connections %5, ratio %6")
-        .arg(m_name, m_size, m_values[0], m_values[1], m_values[2], m_values[3]) : tr("Select a torrent"));
+    setAccessibleName(torrent ? tr("%1, %2, %3% complete, download %4, upload %5, connections %6, ratio %7")
+        .arg(m_name, m_size, Utils::String::fromDouble(std::floor(m_progress * 1000) / 10, 1),
+            m_values[0], m_values[1], m_values[2], m_values[3]) : tr("Select a torrent"));
     update();
 }
 
@@ -235,16 +237,13 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QColor ink = palette().color(QPalette::Link);
-    const QColor quiet(166, 178, 205);
-    const QColor bright(241, 244, 255);
-    const QRectF panel = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    QLinearGradient fill(0, 0, width(), height() * 1.8);
-    fill.setColorAt(0, palette().highlight().color().darker(240));
-    fill.setColorAt(0.42, QColor(19, 23, 40));
-    fill.setColorAt(1, QColor(16, 23, 37));
-    p.setBrush(fill);
-    p.setPen(QColor(174, 198, 250, 52));
-    p.drawRoundedRect(panel, 14, 14);
+    const QColor quiet = light() ? QColor(60, 83, 116) : QColor(169, 175, 188);
+    const QColor bright = light() ? QColor(15, 44, 83) : QColor(234, 236, 241);
+    if (!spatial())
+    {
+        p.fillRect(rect(), QColor(21, 24, 30));
+        p.fillRect(0, 0, width(), 1, QColor(50, 54, 64));
+    }
     if (m_name.isEmpty())
     {
         p.setPen(quiet);
@@ -252,53 +251,48 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
         return;
     }
 
-    const auto label = [&](QRect box, const QString &text, const QColor &color, int pixels,
-                           QFont::Weight weight, Qt::Alignment alignment = Qt::AlignLeft | Qt::AlignVCenter)
+    const auto visual = [this](const QRect &r) { return QStyle::visualRect(layoutDirection(), rect(), r); };
+    const auto label = [&](const QRect &box, const QString &text, const QColor &color, bool heading = false)
     {
         auto face = font();
-        face.setPixelSize(pixels);
-        face.setWeight(weight);
+        if (heading)
+        {
+            face.setPixelSize(std::max(15, fontMetrics().height()));
+            face.setWeight(QFont::DemiBold);
+        }
         p.setFont(face);
         p.setPen(color);
-        p.drawText(box, alignment, p.fontMetrics().elidedText(text, Qt::ElideMiddle, box.width()));
+        p.drawText(visual(box), Qt::AlignLeading | Qt::AlignVCenter,
+            p.fontMetrics().elidedText(text, Qt::ElideMiddle, box.width()));
     };
-    const int unit = std::clamp(fontMetrics().height() - 1, 13, 18);
-    const int left = 110;
-    const int lower = height() - 43;
-    const int c = lower / 2 + 2;
-    const QRect ring(18, c - 37, 74, 74);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(QColor(227, 214, 255, 35), 6));
-    p.drawEllipse(ring);
-    QLinearGradient arc(ring.topLeft(), ring.bottomRight());
-    arc.setColorAt(0, ink.lighter(112));
-    arc.setColorAt(1, palette().highlight().color().lighter(136));
-    p.setPen(QPen(arc, 6, Qt::SolidLine, Qt::RoundCap));
-    if (m_progress > 0)
-        p.drawArc(ring, 90 * 16, -qRound(m_progress * 360 * 16));
-    const auto percent = m_progress >= 1 ? u"100%"_s :
-        Utils::String::fromDouble(std::floor(m_progress * 1000) / 10, 1) + u'%';
-    label(ring, percent, bright, 15, QFont::DemiBold, Qt::AlignCenter);
-
-    const int columns = (width() >= 845) ? 4 : (width() >= 575 ? 2 : 0);
-    const int nameWidth = columns ? std::max(196, (width() - left) * 35 / 100) : width() - left;
-    label({left, c - 31, nameWidth - 16, 32}, m_name, bright, unit + 3, QFont::DemiBold);
-    label({left, c + 3, nameWidth - 16, 24}, m_size, quiet, unit, QFont::Normal);
+    const int line = fontMetrics().height() + 8;
+    const int mid = height() / 2;
+    const int columns = width() >= 900 ? 2 : width() >= 590 ? 1 : 0;
+    const int field = columns ? std::min(width() / (columns + 2), 260) : 0;
+    const int split = width() - field * columns;
+    const int left = 16;
+    label({left, mid - line * 3 / 2, split - 2 * left, line}, m_name, bright, true);
+    label({left, mid - line / 2, split - 2 * left, line}, m_size, quiet);
+    icon(u"directory"_s).paint(&p, visual({left, mid + line - 8, 16, 16}));
+    label({left + 24, mid + line / 2, split - 2 * left - 24, line}, m_path, quiet);
     const std::array<QString, 4> titles {tr("Download"), tr("Upload"), tr("Connections"), tr("Ratio")};
-    const int space = (width() - left - nameWidth) / std::max(1, columns);
-    for (int i = 0; i < columns; ++i)
+    for (int col = 0; col < columns; ++col)
     {
-        const int x = left + nameWidth + space * i;
-        p.setPen(QColor(168, 185, 231, 40));
-        p.drawLine(x, c - 24, x, c + 24);
-        label({x + 16, c - 28, space - 18, 23}, titles[i], quiet, unit - 1, QFont::Normal);
-        const QColor color = (i == 0) ? ink : ((i == 1) ? QColor(93, 225, 197) : bright);
-        label({x + 16, c, space - 18, 28}, m_values[i], color, unit + 3, QFont::DemiBold);
+        const int x = split + field * col;
+        p.fillRect(visual({x, mid - line, 1, line * 2}), spatial() ? QColor(123, 163, 210, 95) : QColor(54, 58, 67));
+        const int gap = 18;
+        const int room = field - 2 * gap;
+        const int cap = std::min(room / 2, std::max(fontMetrics().horizontalAdvance(titles[2 * col]),
+            fontMetrics().horizontalAdvance(titles[2 * col + 1])) + 10);
+        for (int row = 0; row < 2; ++row)
+        {
+            const int i = col * 2 + row;
+            const int y = mid - line + row * line;
+            const QColor color = (i == 0) ? ink : ((i == 1) ? (light() ? QColor(0, 108, 103) : QColor(108, 215, 189)) : bright);
+            label({x + gap, y, cap - 6, line}, titles[i], quiet);
+            label({x + gap + cap, y, room - cap, line}, m_values[i], color);
+        }
     }
-    p.setPen(QColor(174, 193, 241, 37));
-    p.drawLine(20, lower, width() - 20, lower);
-    icon(u"directory"_s).paint(&p, QRect(22, lower + 13, 16, 16));
-    label({48, lower, width() - 64, 42}, m_path, quiet, unit - 1, QFont::Normal);
 }
 
 void Prism::setupSettings(QBoxLayout *layout, QListWidget *pages, QStackedWidget *stack)
@@ -432,7 +426,7 @@ void Prism::setupAddDialog(QBoxLayout *layout, QCheckBox *start, QPushButton *ac
     name->setObjectName(u"prismIncoming"_s);
     name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     name->setMargin(6);
-    name->setAlignment(Qt::AlignCenter);
+    name->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
     name->setName(window->windowTitle());
     QObject::connect(window, &QWidget::windowTitleChanged, name, &IncomingName::setName);
     row->addWidget(name, 1);
@@ -458,6 +452,74 @@ void Prism::updateAddMode(QLabel *mode, QPushButton *accept, bool active)
 // or triggers a transfer command, even if the list changes under the dialog.
 namespace
 {
+    class TransferSearch final : public QSortFilterProxyModel
+    {
+    public:
+        using QSortFilterProxyModel::QSortFilterProxyModel;
+
+        enum Scope { All, Incomplete, Complete, Problems };
+
+        void setScope(Scope scope)
+        {
+            m_scope = scope;
+            invalidateRowsFilter();
+        }
+
+        void setQuery(const QString &text)
+        {
+            const QStringList words = text.simplified().split(u' ', Qt::SkipEmptyParts);
+            if (words == m_words)
+                return;
+            m_words = words;
+            invalidateRowsFilter();
+        }
+
+    protected:
+        bool filterAcceptsRow(const int row, const QModelIndex &parent) const override
+        {
+            if (m_scope == Problems)
+            {
+                using BitTorrent::TorrentState;
+                const auto state = sourceModel()->index(row, TransferListModel::TR_STATUS, parent)
+                    .data(TransferListModel::UnderlyingDataRole).value<TorrentState>();
+                if (state != TorrentState::Error && state != TorrentState::MissingFiles)
+                    return false;
+            }
+            else if (m_scope != All)
+            {
+                const auto progress = sourceModel()->index(row, TransferListModel::TR_PROGRESS, parent)
+                    .data(TransferListModel::UnderlyingDataRole).toDouble();
+                if ((progress >= 100) != (m_scope == Complete))
+                    return false;
+            }
+            if (m_words.isEmpty())
+                return true;
+            const auto field = [&](int column)
+            {
+                return sourceModel()->index(row, column, parent).data().toString();
+            };
+            const QString name = field(TransferListModel::TR_NAME);
+            QString metadata;
+            for (const QString &word : m_words)
+            {
+                if (name.contains(word, Qt::CaseInsensitive))
+                    continue;
+                if (metadata.isNull())
+                {
+                    metadata = field(TransferListModel::TR_STATUS) + u' '
+                        + field(TransferListModel::TR_CATEGORY) + u' ' + field(TransferListModel::TR_TAGS);
+                }
+                if (!metadata.contains(word, Qt::CaseInsensitive))
+                    return false;
+            }
+            return true;
+        }
+
+    private:
+        Scope m_scope = All;
+        QStringList m_words;
+    };
+
     class JumpItem final : public QStyledItemDelegate
     {
     public:
@@ -474,34 +536,50 @@ namespace
             p->setClipRect(opt.rect);
             const bool selected = opt.state.testFlag(QStyle::State_Selected);
             auto highlight = opt.palette.highlight().color();
-            highlight.setAlpha(selected ? 102 : 55);
+            highlight.setAlpha(Prism::light() ? (selected ? 38 : 19) : (selected ? 84 : 33));
             if (selected || opt.state.testFlag(QStyle::State_MouseOver))
             {
-                p->setPen(selected ? opt.palette.link().color() : QColor(Qt::transparent));
+                p->setPen(Qt::NoPen);
                 p->setBrush(highlight);
-                p->drawRoundedRect(opt.rect.adjusted(4, 2, -4, -2), 9, 9);
+                if (Prism::spatial())
+                    p->drawRoundedRect(opt.rect.adjusted(3, 1, -3, -1), 14, 14);
+                else
+                    p->drawRect(opt.rect);
             }
             const int mid = opt.rect.center().y();
             const int start = opt.rect.left();
             const auto logical = [&](const QRect &rect) { return QStyle::visualRect(opt.direction, opt.rect, rect); };
-            const int w = opt.rect.width() - 138;
+            const int w = std::max(0, opt.rect.width() - 158);
             index.data(Qt::DecorationRole).value<QIcon>().paint(p, logical({start + 18, mid - 10, 20, 20}));
             QFont title = opt.font;
             title.setWeight(QFont::DemiBold);
             p->setFont(title);
-            p->setPen(QColor(245, 247, 255));
+            p->setPen((Prism::light() ? QColor(16, 43, 85) : QColor(245, 247, 255)));
             const int h = opt.fontMetrics.height() + 4;
             p->drawText(logical({start + 52, mid - h, w, h}), Qt::AlignLeading | Qt::AlignVCenter,
                 p->fontMetrics().elidedText(index.data().toString(), Qt::ElideMiddle, w));
             const auto field = [&](int column) { return index.siblingAtColumn(column).data().toString(); };
             p->setFont(opt.font);
-            p->setPen(QColor(180, 194, 218));
+            p->setPen((Prism::light() ? QColor(67, 89, 122) : QColor(180, 194, 218)));
+            QStringList details {field(TransferListModel::TR_STATUS), field(TransferListModel::TR_SIZE),
+                field(TransferListModel::TR_CATEGORY), field(TransferListModel::TR_TAGS)};
+            details.removeAll(QString());
             p->drawText(logical({start + 52, mid, w, h}), Qt::AlignLeading | Qt::AlignVCenter,
-                opt.fontMetrics.elidedText(field(TransferListModel::TR_STATUS) + u"   ·   "_s
-                    + field(TransferListModel::TR_SIZE), Qt::ElideRight, w));
+                opt.fontMetrics.elidedText(details.join(u"   ·   "_s), Qt::ElideRight, w));
             p->setPen(opt.palette.link().color());
-            p->drawText(logical({opt.rect.right() - 91, mid - h, 72, 2 * h}), Qt::AlignTrailing | Qt::AlignVCenter,
+            const int right = opt.rect.right() - 90;
+            p->drawText(logical({right, mid - h, 72, h}), Qt::AlignTrailing | Qt::AlignVCenter,
                 field(TransferListModel::TR_PROGRESS));
+            const double done = std::clamp(index.siblingAtColumn(TransferListModel::TR_PROGRESS)
+                .data(TransferListModel::UnderlyingDataRole).toDouble(), 0.0, 100.0);
+            p->setPen(Qt::NoPen);
+            p->setBrush(QColor(153, 173, 209, 60));
+            p->drawRoundedRect(logical({right, mid + 7, 72, 4}), 2, 2);
+            if (done > 0)
+            {
+                p->setBrush(done >= 100 ? (Prism::light() ? QColor(0, 121, 125) : QColor(95, 231, 191)) : opt.palette.link().color());
+                p->drawRoundedRect(logical({right, mid + 7, std::max(1, qRound(done * 0.72)), 4}), 2, 2);
+            }
             p->restore();
         }
     };
@@ -518,12 +596,29 @@ void Prism::jumpToTransfer(QAbstractItemView *table)
     layout->setContentsMargins(14, 14, 14, 12);
     layout->setSpacing(10);
     auto *query = new QLineEdit(popup);
-    query->setPlaceholderText(QObject::tr("Find a transfer in the current list…"));
+    query->setPlaceholderText(QObject::tr("Search by name, status, category or tag…"));
     query->setAccessibleName(QObject::tr("Transfer name"));
     query->setObjectName(u"prismJumpSearch"_s);
     query->setClearButtonEnabled(true);
     query->addAction(icon(u"edit-find"_s), QLineEdit::LeadingPosition);
     layout->addWidget(query);
+    auto *scopes = new QButtonGroup(popup);
+    auto *bar = new QHBoxLayout;
+    bar->setSpacing(6);
+    const QStringList labels {QObject::tr("All"), QObject::tr("Incomplete"), QObject::tr("Complete"), QObject::tr("Errors")};
+    for (int i = 0; i < labels.size(); ++i)
+    {
+        auto *button = new QToolButton(popup);
+        button->setText(labels.at(i));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setCheckable(true);
+        button->setChecked(i == 0);
+        button->setMinimumWidth(68);
+        scopes->addButton(button, i);
+        bar->addWidget(button);
+    }
+    bar->addStretch();
+    layout->addLayout(bar);
     auto *list = new QListView(popup);
     list->setMouseTracking(true);
     list->setEditTriggers(QListView::NoEditTriggers);
@@ -532,10 +627,8 @@ void Prism::jumpToTransfer(QAbstractItemView *table)
     list->setUniformItemSizes(true);
     list->setVerticalScrollMode(QListView::ScrollPerPixel);
     list->setItemDelegate(new JumpItem(list));
-    auto *model = new QSortFilterProxyModel(popup);
+    auto *model = new TransferSearch(popup);
     model->setSourceModel(table->model());
-    model->setFilterKeyColumn(TransferListModel::TR_NAME);
-    model->setFilterCaseSensitivity(Qt::CaseInsensitive);
     list->setModel(model);
     list->setModelColumn(TransferListModel::TR_NAME);
     layout->addWidget(list);
@@ -544,19 +637,32 @@ void Prism::jumpToTransfer(QAbstractItemView *table)
     layout->addWidget(hint);
     const auto count = [model, hint]
     {
-        hint->setText(model->rowCount() == 0 ? QObject::tr("No matches in the current list")
-            : QObject::tr("%1 results       ↑ ↓  Navigate       Enter  Select       Esc  Close").arg(model->rowCount()));
+        const int rows = model->rowCount();
+        if (rows == 0)
+            hint->setText(QObject::tr("No matches. Try All, fewer words or a different transfer filter."));
+        else
+        {
+            const QString label = rows == 1 ? QObject::tr("1 result") : QObject::tr("%1 results").arg(rows);
+            hint->setText(label + QObject::tr("       ↑ ↓  Navigate       Enter  Select       Esc  Close"));
+        }
     };
     QObject::connect(model, &QAbstractItemModel::rowsInserted, hint, count);
     QObject::connect(model, &QAbstractItemModel::rowsRemoved, hint, count);
     QObject::connect(model, &QAbstractItemModel::modelReset, hint, count);
     const auto filter = [model, list, count](const QString &key)
     {
-        model->setFilterFixedString(key);
+        model->setQuery(key);
         list->setCurrentIndex(model->index(0, TransferListModel::TR_NAME));
         count();
     };
     QObject::connect(query, &QLineEdit::textChanged, popup, filter);
+    QObject::connect(scopes, &QButtonGroup::idClicked, popup, [model, list, query, count](int id)
+    {
+        model->setScope(static_cast<TransferSearch::Scope>(id));
+        list->setCurrentIndex(model->index(0, TransferListModel::TR_NAME));
+        count();
+        query->setFocus();
+    });
     filter({});
     for (int delta : {-1, 1})
     {
@@ -583,7 +689,7 @@ void Prism::jumpToTransfer(QAbstractItemView *table)
     QObject::connect(query, &QLineEdit::returnPressed, popup, [list, select] { select(list->currentIndex()); });
     QObject::connect(list, &QListView::clicked, popup, select);
     QObject::connect(list, &QListView::activated, popup, select);
-    popup->resize(560, 430);
+    popup->resize(600, 486);
     popup->open();
     query->setFocus();
 }

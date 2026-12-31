@@ -1,0 +1,4579 @@
+diff --git a/src/gui/mainwindow.cpp b/src/gui/mainwindow.cpp
+index 392470a..a327acd 100644
+--- a/src/gui/mainwindow.cpp
++++ b/src/gui/mainwindow.cpp
+@@ -284,7 +284,7 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
+     if (Prism::enabled())
+     {
+         auto filterPalette = m_columnFilterEdit->palette();
+-        filterPalette.setColor(QPalette::PlaceholderText, QColor(162, 175, 200));
++        filterPalette.setColor(QPalette::PlaceholderText, Prism::light() ? QColor(69, 98, 129) : QColor(162, 175, 200));
+         m_columnFilterEdit->setPalette(filterPalette);
+     }
+ 
+@@ -562,7 +562,15 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
+     Prism::installMenu(m_ui->menuView);
+     if (Prism::enabled())
+     {
+-        m_ui->centralWidgetLayout->setContentsMargins(0, 0, 0, 0);
++        if (Prism::spatial())
++        {
++            m_ui->centralWidgetLayout->setContentsMargins(16, 12, 16, 14);
++            Prism::addBackdrop(m_ui->centralWidget);
++            hSplitter->setHandleWidth(13);
++            m_propertiesWidget->setAttribute(Qt::WA_StyledBackground);
++        }
++        else
++            m_ui->centralWidgetLayout->setContentsMargins(0, 0, 0, 0);
+         m_ui->toolBar->setIconSize(QSize(18, 18));
+         Prism::styleAddButton(m_ui->toolBar, m_ui->actionOpen);
+         Prism::setupTools(m_ui->toolBar, m_ui->menuView, m_ui->actionOptions, m_ui->actionLock);
+@@ -653,7 +661,7 @@ void MainWindow::setTitleSuffix(const QString &suffix)
+     const auto emDash = QChar(0x2014);
+     const QString separator = u' ' + emDash + u' ';
+     m_windowTitle = QStringLiteral("qBittorrent " QBT_VERSION)
+-        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 3"_s : QString())
++        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 4"_s : QString())
+         + (!suffix.isEmpty() ? (separator + suffix) : QString());
+ 
+     refreshWindowTitle();
+diff --git a/src/gui/prism.cpp b/src/gui/prism.cpp
+index 545cbc3..f1310db 100644
+--- a/src/gui/prism.cpp
++++ b/src/gui/prism.cpp
+@@ -63,6 +63,116 @@ namespace
+         p.fillRect(area, g);
+     }
+ 
++    // Cache the optics at the actual display resolution. No desktop capture or live blur.
++    class Sky final : public QWidget
++    {
++    public:
++        explicit Sky(QWidget *parent) : QWidget(parent)
++        {
++            setAttribute(Qt::WA_TransparentForMouseEvents);
++            setAttribute(Qt::WA_OpaquePaintEvent);
++            for (auto *panel : parent->findChildren<QWidget *>())
++            {
++                if (panel->inherits("TransferListFiltersWidget") || panel->inherits("TransferListWidget")
++                    || panel->inherits("PropertiesWidget") || panel->objectName() == u"prismActivity"_s)
++                {
++                    panel->installEventFilter(this);
++                    m_panels.append(panel);
++                }
++            }
++            parent->installEventFilter(this);
++            setGeometry(parent->rect());
++            lower();
++            show();
++        }
++
++    private:
++        bool eventFilter(QObject *obj, QEvent *event) override
++        {
++            if ((obj == parentWidget()) && (event->type() == QEvent::Resize))
++                setGeometry(parentWidget()->rect());
++            else if (event->type() == QEvent::Resize || event->type() == QEvent::Move
++                || event->type() == QEvent::Show || event->type() == QEvent::Hide)
++                update();
++            return false;
++        }
++
++        void paintEvent(QPaintEvent *) override
++        {
++            const auto scale = devicePixelRatioF();
++            const QSize pixels = size() * scale;
++            if ((m_sky.size() != pixels) || !qFuzzyCompare(m_sky.devicePixelRatio(), scale))
++            {
++                m_sky = QPixmap(pixels);
++                m_sky.setDevicePixelRatio(scale);
++                QPainter sky(&m_sky);
++                sky.setRenderHint(QPainter::Antialiasing);
++                const bool day = Prism::light();
++                QLinearGradient wash(0, 0, width() * 0.78, height());
++                wash.setColorAt(0, day ? QColor(221, 240, 255) : QColor(12, 37, 77));
++                wash.setColorAt(0.44, day ? QColor(146, 197, 250) : QColor(19, 65, 149));
++                wash.setColorAt(0.81, day ? QColor(75, 144, 235) : QColor(11, 26, 74));
++                wash.setColorAt(1, day ? QColor(186, 222, 255) : QColor(5, 15, 36));
++                sky.fillRect(rect(), wash);
++                glow(sky, rect(), QPointF(width() * 0.75, 0), day ? QColor(255, 255, 255, 220)
++                    : QColor(73, 200, 255, 170), width() * 0.50);
++                sky.scale(width() / 1440.0, height() / 820.0);
++                for (int i = 0; i < 4; ++i)
++                {
++                    QPainterPath arc;
++                    arc.moveTo(-30, 190 + 75 * i);
++                    arc.cubicTo(325, 1120 - i * 38, 1130 - 70 * i, 410 + i * 190, 1490, -162 + i * 95);
++                    arc.lineTo(1490, 860);
++                    arc.lineTo(-30, 860);
++                    arc.closeSubpath();
++                    QLinearGradient facet(75, 765, 1350, 240);
++                    facet.setColorAt(0, QColor(12, 70, 203, 108));
++                    facet.setColorAt(0.34, QColor(98, 215, 255, 95));
++                    facet.setColorAt(0.58, QColor(220, 250, 255, day ? 135 : 52));
++                    facet.setColorAt(0.78, QColor(30, 107, 250, 78));
++                    facet.setColorAt(1, QColor(122, 225, 255, 116));
++                    sky.fillPath(arc, facet);
++                    for (const int w : {28, 10, 2})
++                    {
++                        sky.setPen(QPen(QColor(217, 248, 255, w == 2 ? 129 : 22), w));
++                        sky.drawPath(arc);
++                    }
++                }
++            }
++            QPainter p(this);
++            p.drawPixmap(0, 0, m_sky);
++            p.setRenderHint(QPainter::Antialiasing);
++            p.setBrush(Qt::NoBrush);
++            for (const auto &panel : m_panels)
++            {
++                if (!panel || !panel->isVisibleTo(parentWidget()))
++                    continue;
++                const QRectF area(panel->mapTo(parentWidget(), QPoint(0, 0)), panel->size());
++                // A narrow pen at each radius avoids allocating an offscreen blur per widget.
++                for (int r = 1; r <= 10; ++r)
++                {
++                    p.setPen(QPen(QColor(0, 27, 80, (Prism::light() ? 4 : 8) * (11 - r)), 1.25));
++                    p.drawRoundedRect(area.adjusted(-r, -r + 3, r, r + 3), 24 + r, 24 + r);
++                }
++            }
++        }
++
++        QList<QPointer<QWidget>> m_panels;
++        QPixmap m_sky;
++    };
++
++    void glass(QPainter &p, const QRectF &box, const int radius)
++    {
++        const bool day = Prism::light();
++        QLinearGradient surface(box.topLeft(), box.bottomRight());
++        surface.setColorAt(0, day ? QColor(255, 255, 255, 226) : QColor(37, 73, 129, 215));
++        surface.setColorAt(0.55, day ? QColor(245, 252, 255, 187) : QColor(11, 32, 69, 208));
++        surface.setColorAt(1, day ? QColor(226, 243, 255, 172) : QColor(13, 34, 67, 192));
++        p.setBrush(surface);
++        p.setPen(QPen(day ? QColor(255, 255, 255, 220) : QColor(182, 223, 255, 105), 1.2));
++        p.drawRoundedRect(box.adjusted(1, 1, -1, -1), radius, radius);
++    }
++
+     class LightSeam final : public QSplitterHandle
+     {
+     public:
+@@ -72,6 +182,8 @@ namespace
+         void paintEvent(QPaintEvent *) override
+         {
+             QPainter p(this);
++            if (Prism::spatial() && !underMouse())
++                return;
+             const QColor light = accent();
+             QLinearGradient seam(0, 0, 0, height());
+             seam.setColorAt(0, alpha(light, 0));
+@@ -133,7 +245,17 @@ namespace
+             const bool focused = opt.state.testFlag(QStyle::State_HasFocus);
+             const QRect frame = opt.rect.adjusted(4, 2, -4, -2);
+             const QColor ink = accent();
+-            if (selected || focused)
++            if (Prism::spatial() && (selected || focused))
++            {
++                const qreal phase = m_light.state() == QAbstractAnimation::Running ? m_light.currentValue().toReal() : 1;
++                QLinearGradient band(frame.topLeft(), frame.bottomRight());
++                band.setColorAt(0, QColor(36, 132 + qRound(22 * (1 - phase)), 253));
++                band.setColorAt(1, QColor(21, 85, 210));
++                p->setBrush(band);
++                p->setPen(focused ? QColor(6, 46, 107) : QColor(239, 251, 255, 166));
++                p->drawRoundedRect(frame, frame.height() / 2.0, frame.height() / 2.0);
++            }
++            else if (selected || focused)
+             {
+                 const qreal phase = m_light.state() == QAbstractAnimation::Running ? m_light.currentValue().toReal() : 1;
+                 QLinearGradient wash(frame.topLeft(), frame.topRight());
+@@ -157,7 +279,21 @@ namespace
+             const int side = std::min(19, opt.fontMetrics.height() + 1);
+             const QRect iconRect(rail ? (frame.center().x() - side / 2) : (frame.left() + 10),
+                 frame.center().y() - side / 2, side, side);
+-            index.data(Qt::DecorationRole).value<QIcon>().paint(p, logical(iconRect));
++            const QIcon symbol = index.data(Qt::DecorationRole).value<QIcon>();
++            if (Prism::spatial() && (selected || focused))
++            {
++                auto glyph = symbol.pixmap(iconRect.size(), p->device()->devicePixelRatioF());
++                if (!glyph.isNull())
++                {
++                    QPainter mask(&glyph);
++                    mask.setCompositionMode(QPainter::CompositionMode_SourceIn);
++                    mask.fillRect(glyph.rect(), Qt::white);
++                    mask.end();
++                    p->drawPixmap(logical(iconRect), glyph);
++                }
++            }
++            else
++                symbol.paint(p, logical(iconRect));
+             if (!rail)
+             {
+                 QString label = index.data().toString();
+@@ -172,11 +308,14 @@ namespace
+                     QRect badge = text;
+                     badge.setLeft(text.right() - width);
+                     badge.adjust(0, 5, 0, -5);
+-                    p->setPen(selected ? ink : (count == u"0"_s ? QColor(128, 135, 150) : QColor(194, 199, 211)));
++                    p->setPen(Prism::spatial() && (selected || focused) ? QColor(Qt::white)
++                        : Prism::light() ? QColor(61, 87, 121)
++                        : selected ? ink : (count == u"0"_s ? QColor(128, 135, 150) : QColor(194, 199, 211)));
+                     p->drawText(logical(badge), Qt::AlignTrailing | Qt::AlignVCenter, count);
+                     text.adjust(0, 0, -width - 5, 0);
+                 }
+-                p->setPen(selected ? QColor(Qt::white) : QColor(205, 209, 219));
++                p->setPen(selected || focused ? QColor(Qt::white)
++                    : Prism::light() ? QColor(25, 50, 87) : QColor(205, 209, 219));
+                 p->drawText(logical(text), Qt::AlignVCenter | Qt::AlignLeading,
+                     opt.fontMetrics.elidedText(label, Qt::ElideRight, text.width()));
+             }
+@@ -308,11 +447,11 @@ namespace
+             p.setPen(Qt::NoPen);
+             p.setBrush(accent());
+             p.drawPolygon(QPolygonF {top, left, joint});
+-            p.setBrush(palette().highlight().color());
++            p.setBrush(Prism::light() ? QColor(22, 60, 177) : palette().highlight().color());
+             p.drawPolygon(QPolygonF {top, joint, right});
+-            p.setBrush(accent().lighter(119));
++            p.setBrush(Prism::spatial() ? QColor(69, 188, 255) : accent().lighter(119));
+             p.drawPolygon(QPolygonF {left, joint, right});
+-            p.setPen(QPen(QColor(24, 25, 31), 1.3));
++            p.setPen(QPen(Prism::light() ? QColor(239, 248, 255) : QColor(24, 25, 31), 1.3));
+             p.drawLine(top, joint);
+             p.drawLine(left, joint);
+             p.drawLine(joint, right);
+@@ -322,11 +461,11 @@ namespace
+                 auto f = font();
+                 f.setPixelSize(std::max(18, fontMetrics().height() + 1));
+                 f.setWeight(QFont::DemiBold);
+-                p.setPen(QColor(238, 240, 246));
++                p.setPen(Prism::light() ? QColor(13, 46, 100) : QColor(238, 240, 246));
+                 p.setFont(f);
+                 p.drawText(rect().adjusted(51, 0, -25, 0), Qt::AlignVCenter | Qt::AlignLeft, u"Prism"_s);
+                 p.setBrush(Qt::NoBrush);
+-                p.setPen(underMouse() ? accent() : QColor(152, 166, 198));
++                p.setPen(underMouse() || Prism::light() ? accent() : QColor(152, 166, 198));
+                 p.drawRoundedRect(width()-24, height()/2-6, 14, 12, 3, 3);
+                 p.drawLine(width()-19, height()/2-5, width()-19, height()/2+5);
+             }
+@@ -399,11 +538,11 @@ namespace
+             title.setPointSizeF(qMax(11.0, fontInfo().pointSizeF() + 2.0));
+             title.setWeight(QFont::DemiBold);
+             p.setFont(title);
+-            p.setPen(QColor(235, 237, 255));
++            p.setPen(Prism::light() ? QColor(19, 46, 91) : QColor(235, 237, 255));
+             p.drawText(QRect(4, y - 10, width() - 8, 28), Qt::AlignCenter,
+                 empty ? tr("No torrents yet") : tr("No matching torrents"));
+             p.setFont(font());
+-            p.setPen(QColor(166, 178, 202));
++            p.setPen(Prism::light() ? QColor(57, 83, 113) : QColor(166, 178, 202));
+             if (height() > 85)
+                 p.drawText(QRect(15, y + 21, width() - 30, 50), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+                     empty ? tr("Drop a .torrent file here or use Ctrl+Shift+O for a magnet link.")
+@@ -486,9 +625,14 @@ namespace
+             QPainter p(this);
+             p.setRenderHint(QPainter::Antialiasing);
+             const auto key = accent();
+-            p.fillRect(rect(), QColor(27, 30, 37));
+-            p.fillRect(0, 0, width(), 1, alpha(key, 94));
+-            p.fillRect(0, 0, 3, height(), key);
++            if (Prism::spatial())
++                glass(p, rect(), 18);
++            else
++            {
++                p.fillRect(rect(), QColor(27, 30, 37));
++                p.fillRect(0, 0, width(), 1, alpha(key, 94));
++                p.fillRect(0, 0, 3, height(), key);
++            }
+             const auto visual = [this](QRect r) { return QStyle::visualRect(layoutDirection(), rect(), r); };
+             int x = 16;
+             const auto label = [&](const QString &s, const QColor &ink)
+@@ -502,7 +646,7 @@ namespace
+                     fontMetrics().elidedText(s, Qt::ElideRight, w));
+                 x += w + 16;
+             };
+-            label(m_count, Qt::white);
++            label(m_count, palette().text().color());
+             if (width() > 700)
+             {
+                 const int w = std::min(190, width() / 6);
+@@ -515,12 +659,12 @@ namespace
+                     p.drawRoundedRect(visual({x, track.y(), std::max(1, qRound(w * m_fraction)), 6}), 3, 3);
+                 x += w + 14;
+             }
+-            label(m_percent, Qt::white);
+-            label(m_bytes, QColor(215, 224, 244));
++            label(m_percent, palette().text().color());
++            label(m_bytes, palette().text().color());
+             if (width() - x > fontMetrics().horizontalAdvance(m_down + m_up) + 44)
+             {
+                 label(m_down, key);
+-                label(m_up, QColor(95, 231, 191));
++                label(m_up, Prism::light() ? QColor(0, 103, 102) : QColor(95, 231, 191));
+             }
+         }
+ 
+@@ -540,12 +684,13 @@ namespace
+         {
+             setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+             setMouseTracking(true);
++            setObjectName(u"prismActivity"_s);
+             m_clock.start();
+             auto *layout = new QVBoxLayout(this);
+             layout->setContentsMargins(14, 0, 12, 0);
+             layout->setSpacing(0);
+             m_header = new QWidget(this);
+-            m_header->setFixedHeight(std::max(62, fontMetrics().height() * 2 + 28));
++            m_header->setFixedHeight(std::max(Prism::spatial() ? 88 : 62, fontMetrics().height() * 2 + 28));
+             m_header->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+             auto *top = new QHBoxLayout(m_header);
+             top->setContentsMargins(0, 0, 0, 0);
+@@ -692,20 +837,43 @@ namespace
+             p.setRenderHint(QPainter::Antialiasing);
+             const QRectF panel(rect());
+             const QColor violet = accent();
+-            const QColor mint(108, 215, 189);
+-            p.fillRect(panel, QColor(23, 26, 32));
+-            glow(p, panel, {0, m_header->height() * 0.25}, alpha(palette().highlight().color(), 89),
+-                width() * 0.36);
+-            QLinearGradient rim(0, 0, width(), 0);
+-            rim.setColorAt(0, alpha(violet, 97));
+-            rim.setColorAt(0.58, QColor(205, 222, 244, 14));
+-            rim.setColorAt(1, QColor(205, 222, 244, 37));
+-            p.fillRect(0, 0, width(), 1, rim);
+-            p.fillRect(0, height() - 1, width(), 1, QColor(55, 58, 67));
++            const QColor mint = Prism::light() ? QColor(0, 121, 120) : QColor(108, 215, 189);
++            if (Prism::spatial())
++            {
++                glass(p, panel, 25);
++                p.save();
++                QPainterPath cap;
++                cap.addRoundedRect(panel.adjusted(2, 2, -2, -2), 23, 23);
++                p.setClipPath(cap);
++                p.setBrush(Qt::NoBrush);
++                glow(p, panel, QPointF(width() * 0.32, -100), QColor(72, 175, 255, 65), width() * 0.30);
++                for (int k = 0; k < 12; ++k)
++                {
++                    QPainterPath curve;
++                    curve.moveTo(width() * 0.4, -40 - k * 4);
++                    curve.cubicTo(width() * 0.68, 168 + k * 3, width() * 0.82, -110 + k * 12, width() + 45, 66 + k * 4);
++                    p.setPen(QPen(Prism::light() ? QColor(255, 255, 255, 105 - k * 6)
++                        : QColor(118, 215, 255, 52 - k * 3), 1));
++                    p.drawPath(curve);
++                }
++                p.restore();
++            }
++            else
++            {
++                p.fillRect(panel, QColor(23, 26, 32));
++                glow(p, panel, {0, m_header->height() * 0.25}, alpha(palette().highlight().color(), 89),
++                    width() * 0.36);
++                QLinearGradient rim(0, 0, width(), 0);
++                rim.setColorAt(0, alpha(violet, 97));
++                rim.setColorAt(0.58, QColor(205, 222, 244, 14));
++                rim.setColorAt(1, QColor(205, 222, 244, 37));
++                p.fillRect(0, 0, width(), 1, rim);
++                p.fillRect(0, height() - 1, width(), 1, QColor(55, 58, 67));
++            }
+ 
+             const int n = width() >= 975 ? 4 : width() >= 690 ? 3 : 2;
+             const int remaining = width() - 48;
+-            const int large = n == 4 ? remaining * 31 / 100 : n == 3 ? remaining * 36 / 100 : remaining / 2;
++            const int large = n == 4 ? remaining * (Prism::spatial() ? 27 : 31) / 100 : n == 3 ? remaining * 36 / 100 : remaining / 2;
+             const int small = (remaining - large * 2) / std::max(1, n - 2);
+             const auto &last = m_points.back();
+             const int mid = m_header->height() / 2;
+@@ -716,25 +884,49 @@ namespace
+                     return;
+                 const int x = index < 2 ? large * index : 2 * large + (index - 2) * small;
+                 const int w = index < 2 ? large : small;
+-                const int margin = w < 160 ? 10 : 16;
+-                const int available = w - 2 * margin;
++                const int margin = w < 160 ? 10 : (Prism::spatial() ? 22 : 16);
++                const bool orb = Prism::spatial() && (w >= 218) && (fontMetrics().horizontalAdvance(value) < w - 118);
++                const int indent = orb ? 59 : 0;
++                const int origin = x + margin + indent;
++                const int available = w - 2 * margin - indent;
+                 if (index)
+                 {
+-                    p.setPen(QColor(175, 202, 249, 44));
+-                    p.drawLine(x, 12, x, mid * 2 - 12);
++                    p.setPen(Prism::light() ? QColor(51, 109, 178, 51) : QColor(175, 202, 249, 44));
++                    p.drawLine(x, mid / 2, x, mid * 2 - mid / 2);
+                 }
+                 p.setFont(font());
+-                p.setPen(QColor(184, 190, 203));
+-                const int line = fontMetrics().height() + 3;
+-                UIThemeManager::instance()->getIcon(id).paint(&p, QRect(x + margin, mid - line / 2 - 9, 15, 15));
+-                p.drawText(QRect(x + margin + 21, mid - line - 1, available - 21, line), Qt::AlignVCenter,
+-                    p.fontMetrics().elidedText(caption, Qt::ElideRight, available - 21));
++                p.setPen(Prism::light() ? QColor(44, 71, 112) : QColor(184, 190, 203));
++                const int line = fontMetrics().height() + (Prism::spatial() ? 8 : 3);
++                const QIcon icon = UIThemeManager::instance()->getIcon(id);
++                if (orb)
++                {
++                    p.save();
++                    const QPointF center(x + margin + 23, mid);
++                    QLinearGradient lens(center - QPointF(20, 24), center + QPointF(21, 26));
++                    lens.setColorAt(0, Prism::light() ? QColor(255, 255, 255, 249) : QColor(95, 176, 255, 94));
++                    lens.setColorAt(1, Prism::light() ? QColor(176, 213, 255, 176) : QColor(20, 76, 157, 102));
++                    p.setPen(Qt::NoPen);
++                    p.setBrush(QColor(12, 68, 166, 25));
++                    p.drawEllipse(center + QPointF(0, 2), 23, 23);
++                    p.setPen(QPen(QColor(225, 248, 255, 177), 1.1));
++                    p.setBrush(lens);
++                    p.drawEllipse(center, 23, 23);
++                    p.setPen(QPen(Prism::light() ? QColor(255, 255, 255, 228) : QColor(89, 196, 253, 164), 1.4));
++                    p.drawArc(QRectF(center.x() - 21, center.y() - 21, 42, 42), 25 * 16, 115 * 16);
++                    icon.paint(&p, QRect(x + margin + 12, mid - 11, 22, 22));
++                    p.restore();
++                }
++                else
++                    icon.paint(&p, QRect(x + margin, mid - line / 2 - 9, 15, 15));
++                const int inset = orb ? 0 : 21;
++                p.drawText(QRect(origin + inset, mid - line - 1, available - inset, line), Qt::AlignVCenter,
++                    p.fontMetrics().elidedText(caption, Qt::ElideRight, available - inset));
+                 auto valueFont = font();
+-                valueFont.setPixelSize(std::max(15, fontMetrics().height()));
++                valueFont.setPixelSize(std::max(Prism::spatial() ? 22 : 15, fontMetrics().height()));
+                 valueFont.setWeight(QFont::DemiBold);
+                 p.setFont(valueFont);
+-                p.setPen(QColor(236, 238, 243));
+-                p.drawText(QRect(x + margin, mid, available, line + 4), Qt::AlignVCenter,
++                p.setPen(Prism::light() ? QColor(11, 39, 83) : QColor(236, 238, 243));
++                p.drawText(QRect(origin, mid, available, line + 4), Qt::AlignVCenter,
+                     p.fontMetrics().elidedText(value, Qt::ElideRight, available));
+                 const int pad = std::max(102, p.fontMetrics().horizontalAdvance(value) + 18);
+                 if (index < 2 && available > pad + 45 && !m_points.empty())
+@@ -744,7 +936,7 @@ namespace
+                         peak = std::max(peak, index ? it->up : it->down);
+                     if (peak == 0)
+                         return;
+-                    const QRectF box(x + margin + pad, mid - 12, available - pad, 24);
++                    const QRectF box(origin + pad, mid - 12, available - pad, 24);
+                     p.setPen(QPen(alpha(ink, 50), 1, Qt::DotLine));
+                     p.drawLine(box.bottomLeft(), box.bottomRight());
+                     graph(p, box, 60, peak, index == 1, ink);
+@@ -771,12 +963,12 @@ namespace
+             for (int i = 0; i <= 3; ++i)
+             {
+                 const qreal y = box.top() + box.height() * i / 3;
+-                p.setPen(QColor(182, 207, 250, 38));
++                p.setPen(Prism::light() ? QColor(53, 114, 197, 44) : QColor(182, 207, 250, 38));
+                 p.drawLine(QPointF(box.left(), y), QPointF(box.right(), y));
+             }
+             graph(p, box, m_range, peak, false, violet);
+             graph(p, box, m_range, peak, true, mint);
+-            p.setPen(QColor(162, 177, 211));
++            p.setPen(Prism::light() ? QColor(49, 78, 119) : QColor(162, 177, 211));
+             p.drawText(QRect(22, height() - 28, width() - 44, 20), Qt::AlignVCenter, tr("%1 min ago").arg(m_range / 60));
+             p.drawText(QRect(22, height() - 28, width() - 44, 20), Qt::AlignRight | Qt::AlignVCenter, tr("Now"));
+             QString caption = tr("Peaks     ↓  %1      ↑  %2").arg(rate(peakDown), rate(peakUp));
+@@ -792,7 +984,7 @@ namespace
+                 if (chosen >= m_points.front().time)
+                 {
+                     const qreal x = box.left() + (it->time - from) * box.width() / (m_range * 1000);
+-                    p.setPen(QColor(222, 235, 255, 165));
++                    p.setPen(Prism::light() ? QColor(13, 88, 188, 170) : QColor(222, 235, 255, 165));
+                     p.drawLine(QPointF(x, box.top()), QPointF(x, box.bottom()));
+                     caption = tr("%1 s ago     ↓  %2      ↑  %3").arg((last.time - it->time) / 1000)
+                         .arg(rate(it->down), rate(it->up));
+@@ -801,7 +993,7 @@ namespace
+                     caption = tr("No sample recorded");
+             }
+             const int room = std::max(10, width() - 230);
+-            p.setPen(QColor(236, 243, 255));
++            p.setPen(Prism::light() ? QColor(17, 43, 81) : QColor(236, 243, 255));
+             p.drawText(QRect(22, mid * 2, room, 30), Qt::AlignVCenter, p.fontMetrics().elidedText(caption, Qt::ElideRight, room));
+         }
+ 
+@@ -835,14 +1027,29 @@ QString Prism::scheme()
+     {
+         if (Preferences::instance()->useCustomUITheme())
+             return QString();
+-        const auto name = SettingsStorage::instance()->loadValue<QString>(STYLE_KEY, u"Violet"_s);
+-        if ((name == u"Violet") || (name == u"Azure") || (name == u"Crimson"))
++        const auto name = SettingsStorage::instance()->loadValue<QString>(STYLE_KEY, u"Glacier"_s);
++        if ((name == u"Glacier") || (name == u"Orbit") || (name == u"Violet") || (name == u"Azure") || (name == u"Crimson"))
+             return name;
+         return QString();
+     }();
+     return active;
+ }
+ 
++bool Prism::light()
++{
++    return scheme() == u"Glacier";
++}
++
++bool Prism::spatial()
++{
++    return light() || (scheme() == u"Orbit");
++}
++
++void Prism::addBackdrop(QWidget *widget)
++{
++    new Sky(widget);
++}
++
+ bool Prism::enabled()
+ {
+     return !scheme().isEmpty();
+@@ -854,7 +1061,7 @@ QSplitter *Prism::createSplitter(QWidget *parent)
+         return new QSplitter(Qt::Horizontal, parent);
+ 
+     auto *splitter = new GlassSplitter(Qt::Horizontal, parent);
+-    splitter->setHandleWidth(7);
++    splitter->setHandleWidth(spatial() ? 14 : 7);
+     return splitter;
+ }
+ 
+@@ -866,7 +1073,7 @@ void Prism::installMenu(QMenu *view)
+     auto *menu = view->addMenu(QCoreApplication::translate("Prism", "Appearance (next launch)"));
+     menu->setObjectName(u"prismAppearance"_s);
+     auto *group = new QActionGroup(menu);
+-    for (const QString &name : {u"Violet"_s, u"Azure"_s, u"Crimson"_s, u"Classic"_s})
++    for (const QString &name : {u"Glacier"_s, u"Orbit"_s, u"Violet"_s, u"Azure"_s, u"Crimson"_s, u"Classic"_s})
+     {
+         auto *action = menu->addAction(name);
+         group->addAction(action);
+@@ -876,7 +1083,8 @@ void Prism::installMenu(QMenu *view)
+             QPainter pen(&dot);
+             pen.setRenderHint(QPainter::Antialiasing);
+             pen.setPen(QColor(248, 249, 255, 160));
+-            pen.setBrush(name == u"Violet" ? QColor(157, 103, 255) : name == u"Azure" ? QColor(59, 137, 255)
++            pen.setBrush(name == u"Glacier" ? QColor(127, 198, 255) : name == u"Orbit" ? QColor(27, 79, 169)
++                : name == u"Violet" ? QColor(157, 103, 255) : name == u"Azure" ? QColor(59, 137, 255)
+                 : name == u"Crimson" ? QColor(243, 76, 100) : QColor(148, 155, 177));
+             pen.drawEllipse(2, 2, 14, 14);
+         }
+@@ -911,7 +1119,7 @@ QWidget *Prism::transferPane(QSplitter *details, QMenu *view)
+     auto *pane = new QWidget;
+     auto *layout = new QVBoxLayout(pane);
+     layout->setContentsMargins(0, 0, 0, 0);
+-    layout->setSpacing(0);
++    layout->setSpacing(spatial() ? 13 : 0);
+     auto *meters = new Meters(pane);
+     layout->addWidget(meters);
+     layout->addWidget(details, 1);
+@@ -957,9 +1165,10 @@ void Prism::drawProgress(QPainter *p, const QStyleOptionViewItem &opt, const QSt
+     const QRect box = opt.rect.adjusted(7, 2, -7, -2);
+     const bool selected = opt.state.testFlag(QStyle::State_Selected);
+     const QColor bar = overrideColor.isValid() ? overrideColor
++        : light() ? (progress >= 100 ? QColor(0, 144, 130) : accent())
+         : !opt.state.testFlag(QStyle::State_Enabled) ? QColor(157, 172, 203)
+         : (progress >= 100) ? QColor(88, 221, 185) : accent();
+-    p->setPen(selected ? QColor(Qt::white) : QColor(227, 232, 248));
++    p->setPen(light() ? QColor(19, 46, 89) : selected ? QColor(Qt::white) : QColor(227, 232, 248));
+     const int labelWidth = std::max(p->fontMetrics().horizontalAdvance(u"100.0%"_s),
+         p->fontMetrics().horizontalAdvance(text)) + 3;
+     const auto visual = [&](const QRect &r) { return QStyle::visualRect(opt.direction, box, r); };
+@@ -971,14 +1180,22 @@ void Prism::drawProgress(QPainter *p, const QStyleOptionViewItem &opt, const QSt
+     {
+         const QRect track(box.x(), box.center().y() - 2, box.width() - labelWidth - 8, 5);
+         p->setPen(Qt::NoPen);
+-        p->setBrush(QColor(151, 164, 190, 55));
++        p->setBrush(light() ? QColor(63, 118, 178, 48) : QColor(151, 164, 190, 55));
+         p->drawRoundedRect(visual(track), 1.5, 1.5);
+         if (progress > 0)
+         {
+             QRect fill(track);
+             fill.setWidth(std::max(1, qRound(track.width() * std::clamp(progress, 0.0, 100.0) / 100)));
+-            p->setBrush(bar);
+-            p->drawRoundedRect(visual(fill), 1.5, 1.5);
++            if (spatial())
++            {
++                QLinearGradient tone(visual(track).topLeft(), visual(track).topRight());
++                tone.setColorAt(0, bar);
++                tone.setColorAt(1, bar.lighter(145));
++                p->setBrush(tone);
++            }
++            else
++                p->setBrush(bar);
++            p->drawRoundedRect(visual(fill), 2.5, 2.5);
+         }
+     }
+     p->restore();
+diff --git a/src/gui/prism.h b/src/gui/prism.h
+index bad937a..e699d34 100644
+--- a/src/gui/prism.h
++++ b/src/gui/prism.h
+@@ -17,6 +17,9 @@ namespace Prism
+ {
+     QString scheme();
+     bool enabled();
++    bool spatial();
++    bool light();
++    void addBackdrop(QWidget *widget);
+     QSplitter *createSplitter(QWidget *parent);
+     void installMenu(QMenu *view);
+     void styleAddButton(QToolBar *toolbar, QAction *action);
+diff --git a/src/gui/prism/Glacier/config.json b/src/gui/prism/Glacier/config.json
+new file mode 100644
+index 0000000..82aec6b
+--- /dev/null
++++ b/src/gui/prism/Glacier/config.json
+@@ -0,0 +1,54 @@
++{
++    "colors": {
++        "Palette.Window": "#e6f1ff",
++        "Palette.WindowText": "#102b4e",
++        "Palette.Base": "#f8fcff",
++        "Palette.AlternateBase": "#edf5ff",
++        "Palette.ToolTipBase": "#f8fcff",
++        "Palette.ToolTipText": "#102b4e",
++        "Palette.Text": "#102b4e",
++        "Palette.BrightText": "#102b4e",
++        "Palette.Highlight": "#1268d8",
++        "Palette.HighlightedText": "#ffffff",
++        "Palette.Button": "#e3f1ff",
++        "Palette.ButtonText": "#102b4e",
++        "Palette.Link": "#075bcf",
++        "Palette.LinkVisited": "#075bcf",
++        "Palette.Light": "#ffffff",
++        "Palette.Midlight": "#b1cae8",
++        "Palette.Mid": "#b1cae8",
++        "Palette.Dark": "#7394b8",
++        "Palette.Shadow": "#5f7a9e",
++        "Palette.WindowTextDisabled": "#71859e",
++        "Palette.TextDisabled": "#71859e",
++        "Palette.ButtonTextDisabled": "#71859e",
++        "Palette.HighlightedTextDisabled": "#71859e",
++        "Palette.ToolTipTextDisabled": "#71859e",
++        "Palette.BrightTextDisabled": "#71859e",
++        "TransferList.Downloading": "#0759c2",
++        "TransferList.StalledDownloading": "#0759c2",
++        "TransferList.DownloadingMetadata": "#0759c2",
++        "TransferList.ForcedDownloadingMetadata": "#0759c2",
++        "TransferList.ForcedDownloading": "#0759c2",
++        "TransferList.Uploading": "#006e68",
++        "TransferList.StalledUploading": "#006e68",
++        "TransferList.ForcedUploading": "#006e68",
++        "TransferList.QueuedDownloading": "#934600",
++        "TransferList.QueuedUploading": "#934600",
++        "TransferList.CheckingDownloading": "#934600",
++        "TransferList.CheckingUploading": "#934600",
++        "TransferList.CheckingResumeData": "#934600",
++        "TransferList.StoppedDownloading": "#375070",
++        "TransferList.StoppedUploading": "#375070",
++        "TransferList.Moving": "#0759c2",
++        "TransferList.MissingFiles": "#a61944",
++        "TransferList.Error": "#a61944",
++        "Log.Warning": "#914800",
++        "Log.Critical": "#a92848",
++        "Log.Info": "#0b57ab",
++        "Log.Normal": "#193d68",
++        "Log.TimeStamp": "#435f80",
++        "RSS.ReadArticle": "#426086",
++        "RSS.UnreadArticle": "#143966"
++    }
++}
+diff --git a/src/gui/prism/Glacier/icons/application-rss.svg b/src/gui/prism/Glacier/icons/application-rss.svg
+new file mode 100644
+index 0000000..a7aa445
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/application-rss.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-rss"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M4 11a9 9 0 0 1 9 9" />
++  <path d="M4 4a16 16 0 0 1 16 16" />
++  <circle cx="5" cy="19" r="1" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/browser-cookies.svg b/src/gui/prism/Glacier/icons/browser-cookies.svg
+new file mode 100644
+index 0000000..460e354
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/browser-cookies.svg
+@@ -0,0 +1,23 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-cookie"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 17h.01" />
++  <path d="M11.496 2c.324-.016.558.292.529.615a4 4 0 0 0 4.235 4.368.713.713 0 0 1 .758.757 4 4 0 0 0 4.366 4.237c.323-.03.63.204.614.527a10 10 0 0 1-2.915 6.566A1 1 0 1 1 4.93 4.918 10 10 0 0 1 11.496 2" />
++  <path d="M12 12h.01" />
++  <path d="M16 16h.01" />
++  <path d="M16 3h.01" />
++  <path d="M21 4h.01" />
++  <path d="M21 8h.01" />
++  <path d="M7 14h.01" />
++  <path d="M9 8h.01" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/chart-line.svg b/src/gui/prism/Glacier/icons/chart-line.svg
+new file mode 100644
+index 0000000..13d6b5e
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/chart-line.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chart-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
++  <path d="m19 9-5 5-4-4-3 3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/checked-completed.svg b/src/gui/prism/Glacier/icons/checked-completed.svg
+new file mode 100644
+index 0000000..a3278ee
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/checked-completed.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-circle-check"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#1666b5"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="m16 9-5.5 5.5L8 12" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/checked.svg b/src/gui/prism/Glacier/icons/checked.svg
+new file mode 100644
+index 0000000..cd471c1
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/checked.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-check"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 6 9 17l-5-5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/configure.svg b/src/gui/prism/Glacier/icons/configure.svg
+new file mode 100644
+index 0000000..5d996fe
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/configure.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-settings"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
++  <circle cx="12" cy="12" r="3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/directory.svg b/src/gui/prism/Glacier/icons/directory.svg
+new file mode 100644
+index 0000000..b2d162c
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/directory.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/download.svg b/src/gui/prism/Glacier/icons/download.svg
+new file mode 100644
+index 0000000..7e1a908
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/download.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#125fd0"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 5v14" />
++  <path d="m19 12-7 7-7-7" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/downloading.svg b/src/gui/prism/Glacier/icons/downloading.svg
+new file mode 100644
+index 0000000..4b3b6e1
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/downloading.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-down-to-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#125fd0"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 17V3" />
++  <path d="m6 11 6 6 6-6" />
++  <path d="M19 21H5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/edit-find.svg b/src/gui/prism/Glacier/icons/edit-find.svg
+new file mode 100644
+index 0000000..569aa42
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/edit-find.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-search"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m21 21-4.34-4.34" />
++  <circle cx="11" cy="11" r="8" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/edit-rename.svg b/src/gui/prism/Glacier/icons/edit-rename.svg
+new file mode 100644
+index 0000000..ce468cf
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/edit-rename.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-pencil"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
++  <path d="m15 5 4 4" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/error.svg b/src/gui/prism/Glacier/icons/error.svg
+new file mode 100644
+index 0000000..2982566
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/error.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-circle-alert"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#b62346"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <line x1="12" x2="12" y1="8" y2="12" />
++  <line x1="12" x2="12.01" y1="16" y2="16" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/filter-active.svg b/src/gui/prism/Glacier/icons/filter-active.svg
+new file mode 100644
+index 0000000..5ce07da
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/filter-active.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-activity"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/filter-all.svg b/src/gui/prism/Glacier/icons/filter-all.svg
+new file mode 100644
+index 0000000..621e92a
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/filter-all.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-layout-grid"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="7" height="7" x="3" y="3" rx="1" />
++  <rect width="7" height="7" x="14" y="3" rx="1" />
++  <rect width="7" height="7" x="14" y="14" rx="1" />
++  <rect width="7" height="7" x="3" y="14" rx="1" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/filter-inactive.svg b/src/gui/prism/Glacier/icons/filter-inactive.svg
+new file mode 100644
+index 0000000..82a6ce9
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/filter-inactive.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-moon"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/filter-stalled.svg b/src/gui/prism/Glacier/icons/filter-stalled.svg
+new file mode 100644
+index 0000000..38d6fd6
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/filter-stalled.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-circle-pause"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <line x1="10" x2="10" y1="15" y2="9" />
++  <line x1="14" x2="14" y1="15" y2="9" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/folder-open.svg b/src/gui/prism/Glacier/icons/folder-open.svg
+new file mode 100644
+index 0000000..92f7c03
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/folder-open.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder-open"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/folder-remote.svg b/src/gui/prism/Glacier/icons/folder-remote.svg
+new file mode 100644
+index 0000000..330b53d
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/folder-remote.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-layers"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
++  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
++  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/force-recheck.svg b/src/gui/prism/Glacier/icons/force-recheck.svg
+new file mode 100644
+index 0000000..10e89ef
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/force-recheck.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-refresh-cw"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++  <path d="M21 3v5h-5" />
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++  <path d="M8 16H3v5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/go-bottom.svg b/src/gui/prism/Glacier/icons/go-bottom.svg
+new file mode 100644
+index 0000000..024b331
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/go-bottom.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevrons-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m7 6 5 5 5-5" />
++  <path d="m7 13 5 5 5-5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/go-down.svg b/src/gui/prism/Glacier/icons/go-down.svg
+new file mode 100644
+index 0000000..76c8f47
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/go-down.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevron-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m6 9 6 6 6-6" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/go-top.svg b/src/gui/prism/Glacier/icons/go-top.svg
+new file mode 100644
+index 0000000..8717eb6
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/go-top.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevrons-up"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m17 11-5-5-5 5" />
++  <path d="m17 18-5-5-5 5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/go-up.svg b/src/gui/prism/Glacier/icons/go-up.svg
+new file mode 100644
+index 0000000..2a43605
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/go-up.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevron-up"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m18 15-6-6-6 6" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/help-about.svg b/src/gui/prism/Glacier/icons/help-about.svg
+new file mode 100644
+index 0000000..ac526b7
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/help-about.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-info"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="M12 16v-4" />
++  <path d="M12 8h.01" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/help-contents.svg b/src/gui/prism/Glacier/icons/help-contents.svg
+new file mode 100644
+index 0000000..c727690
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/help-contents.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-book-open"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 5v16" />
++  <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/insert-link.svg b/src/gui/prism/Glacier/icons/insert-link.svg
+new file mode 100644
+index 0000000..6f2a777
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/insert-link.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-link-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M9 17H7A5 5 0 0 1 7 7h2" />
++  <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
++  <line x1="8" x2="16" y1="12" y2="12" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/list-add.svg b/src/gui/prism/Glacier/icons/list-add.svg
+new file mode 100644
+index 0000000..6989827
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/list-add.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-plus"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#ffffff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M5 12h14" />
++  <path d="M12 5v14" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/list-remove.svg b/src/gui/prism/Glacier/icons/list-remove.svg
+new file mode 100644
+index 0000000..cc148b1
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/list-remove.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-trash-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#b62346"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M10 11v6" />
++  <path d="M14 11v6" />
++  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
++  <path d="M3 6h18" />
++  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/network-connect.svg b/src/gui/prism/Glacier/icons/network-connect.svg
+new file mode 100644
+index 0000000..98bfd03
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/network-connect.svg
+@@ -0,0 +1,21 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-cable"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" />
++  <path d="M17 21v-2" />
++  <path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" />
++  <path d="M21 21v-2" />
++  <path d="M3 5V3" />
++  <path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" />
++  <path d="M7 5V3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/network-server.svg b/src/gui/prism/Glacier/icons/network-server.svg
+new file mode 100644
+index 0000000..070d2f9
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/network-server.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-server"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
++  <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
++  <line x1="6" x2="6.01" y1="6" y2="6" />
++  <line x1="6" x2="6.01" y1="18" y2="18" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/object-locked.svg b/src/gui/prism/Glacier/icons/object-locked.svg
+new file mode 100644
+index 0000000..cdf210d
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/object-locked.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-lock-keyhole"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="16" r="1" />
++  <rect x="3" y="10" width="18" height="12" rx="2" />
++  <path d="M7 10V7a5 5 0 0 1 10 0v3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/pause-session.svg b/src/gui/prism/Glacier/icons/pause-session.svg
+new file mode 100644
+index 0000000..647d409
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/pause-session.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-pause"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect x="14" y="3" width="5" height="18" rx="1" />
++  <rect x="5" y="3" width="5" height="18" rx="1" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/peers.svg b/src/gui/prism/Glacier/icons/peers.svg
+new file mode 100644
+index 0000000..afbca35
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/peers.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-users"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
++  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
++  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
++  <circle cx="9" cy="7" r="4" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/plugins.svg b/src/gui/prism/Glacier/icons/plugins.svg
+new file mode 100644
+index 0000000..69ed91c
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/plugins.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-blocks"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
++  <rect x="14" y="2" width="8" height="8" rx="1" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/preferences-advanced.svg b/src/gui/prism/Glacier/icons/preferences-advanced.svg
+new file mode 100644
+index 0000000..a3c045b
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/preferences-advanced.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-settings-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M14 17H5" />
++  <path d="M19 7h-9" />
++  <circle cx="17" cy="17" r="3" />
++  <circle cx="7" cy="7" r="3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/preferences-bittorrent.svg b/src/gui/prism/Glacier/icons/preferences-bittorrent.svg
+new file mode 100644
+index 0000000..662c1a5
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/preferences-bittorrent.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-network"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect x="16" y="16" width="6" height="6" rx="1" />
++  <rect x="2" y="16" width="6" height="6" rx="1" />
++  <rect x="9" y="2" width="6" height="6" rx="1" />
++  <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
++  <path d="M12 12V8" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/preferences-desktop.svg b/src/gui/prism/Glacier/icons/preferences-desktop.svg
+new file mode 100644
+index 0000000..9dfe124
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/preferences-desktop.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-panels-top-left"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++  <path d="M3 9h18" />
++  <path d="M9 21V9" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/preferences-search.svg b/src/gui/prism/Glacier/icons/preferences-search.svg
+new file mode 100644
+index 0000000..569aa42
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/preferences-search.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-search"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m21 21-4.34-4.34" />
++  <circle cx="11" cy="11" r="8" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/preferences-webui.svg b/src/gui/prism/Glacier/icons/preferences-webui.svg
+new file mode 100644
+index 0000000..853ca5a
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/preferences-webui.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-monitor"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="20" height="14" x="2" y="3" rx="2" />
++  <line x1="8" x2="16" y1="21" y2="21" />
++  <line x1="12" x2="12" y1="17" y2="21" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/prism-arrow.svg b/src/gui/prism/Glacier/icons/prism-arrow.svg
+new file mode 100644
+index 0000000..76c8f47
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/prism-arrow.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevron-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m6 9 6 6 6-6" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/prism-check.svg b/src/gui/prism/Glacier/icons/prism-check.svg
+new file mode 100644
+index 0000000..d3c5c3c
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/prism-check.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-check"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#ffffff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 6 9 17l-5-5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/prism-drive.svg b/src/gui/prism/Glacier/icons/prism-drive.svg
+new file mode 100644
+index 0000000..7cd3037
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/prism-drive.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-hard-drive"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M10 16h.01" />
++  <path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
++  <path d="M21.946 12.013H2.054" />
++  <path d="M6 16h.01" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/prism-inbox.svg b/src/gui/prism/Glacier/icons/prism-inbox.svg
+new file mode 100644
+index 0000000..3871cc4
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/prism-inbox.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++  <path d="M12 10v6" />
++  <path d="m15 13-3 3-3-3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/prism-palette.svg b/src/gui/prism/Glacier/icons/prism-palette.svg
+new file mode 100644
+index 0000000..a94fe62
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/prism-palette.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-swatch-book"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z" />
++  <path d="M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7" />
++  <path d="M7 17h.01" />
++  <path d="m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/prism-queue.svg b/src/gui/prism/Glacier/icons/prism-queue.svg
+new file mode 100644
+index 0000000..34bede6
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/prism-queue.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-list-ordered"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 5h10" />
++  <path d="M11 12h10" />
++  <path d="M11 19h10" />
++  <path d="M4 4h1v5" />
++  <path d="M4 9h2" />
++  <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/queued.svg b/src/gui/prism/Glacier/icons/queued.svg
+new file mode 100644
+index 0000000..34bede6
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/queued.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-list-ordered"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 5h10" />
++  <path d="M11 12h10" />
++  <path d="M11 19h10" />
++  <path d="M4 4h1v5" />
++  <path d="M4 9h2" />
++  <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/ratio.svg b/src/gui/prism/Glacier/icons/ratio.svg
+new file mode 100644
+index 0000000..277930c
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/ratio.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-scale"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 3v18" />
++  <path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
++  <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
++  <path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
++  <path d="M7 21h10" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/set-location.svg b/src/gui/prism/Glacier/icons/set-location.svg
+new file mode 100644
+index 0000000..b4a66b0
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/set-location.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder-input"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M2 13h8" />
++  <path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1" />
++  <path d="m7 16 3-3-3-3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/slow.svg b/src/gui/prism/Glacier/icons/slow.svg
+new file mode 100644
+index 0000000..50a83c4
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/slow.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-turtle"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m12 10 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a8 8 0 1 0-16 0v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3l2-4z" />
++  <path d="M4.82 7.9 8 10" />
++  <path d="M15.18 7.9 12 10" />
++  <path d="M16.93 10H20a2 2 0 0 1 0 4H2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/slow_off.svg b/src/gui/prism/Glacier/icons/slow_off.svg
+new file mode 100644
+index 0000000..430c5ec
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/slow_off.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-rabbit"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M13 16a3 3 0 0 1 2.24 5" />
++  <path d="M18 12h.01" />
++  <path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3" />
++  <path d="M20 8.54V4a2 2 0 1 0-4 0v3" />
++  <path d="M7.612 12.524a3 3 0 1 0-1.6 4.3" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/speedometer.svg b/src/gui/prism/Glacier/icons/speedometer.svg
+new file mode 100644
+index 0000000..daad44f
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/speedometer.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-gauge"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m12 14 4-4" />
++  <path d="M3.34 19a10 10 0 1 1 17.32 0" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/stalledDL.svg b/src/gui/prism/Glacier/icons/stalledDL.svg
+new file mode 100644
+index 0000000..af18341
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/stalledDL.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-down-circle"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="M12 8v8" />
++  <path d="m8 12 4 4 4-4" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/stalledUP.svg b/src/gui/prism/Glacier/icons/stalledUP.svg
+new file mode 100644
+index 0000000..f69ba6e
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/stalledUP.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-up-circle"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="m16 12-4-4-4 4" />
++  <path d="M12 16V8" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/stopped.svg b/src/gui/prism/Glacier/icons/stopped.svg
+new file mode 100644
+index 0000000..b29d1cd
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/stopped.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-square"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/tags.svg b/src/gui/prism/Glacier/icons/tags.svg
+new file mode 100644
+index 0000000..5ea3399
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/tags.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-tags"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z" />
++  <path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" />
++  <circle cx="10.5" cy="6.5" r=".5" fill="#244972" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/torrent-creator.svg b/src/gui/prism/Glacier/icons/torrent-creator.svg
+new file mode 100644
+index 0000000..0e7477e
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/torrent-creator.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-file-plus-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35" />
++  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
++  <path d="M14 19h6" />
++  <path d="M17 16v6" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/torrent-magnet.svg b/src/gui/prism/Glacier/icons/torrent-magnet.svg
+new file mode 100644
+index 0000000..a59dc66
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/torrent-magnet.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-magnet"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m12 15 4 4" />
++  <path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" />
++  <path d="m5 8 4 4" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/torrent-start.svg b/src/gui/prism/Glacier/icons/torrent-start.svg
+new file mode 100644
+index 0000000..d5e0af0
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/torrent-start.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-play"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#007771"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/torrent-stop.svg b/src/gui/prism/Glacier/icons/torrent-stop.svg
+new file mode 100644
+index 0000000..b29d1cd
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/torrent-stop.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-square"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/trackerless.svg b/src/gui/prism/Glacier/icons/trackerless.svg
+new file mode 100644
+index 0000000..f333b59
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/trackerless.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-unlink"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" />
++  <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" />
++  <path d="M17 20v2" />
++  <path d="M2 7h2" />
++  <path d="M20 17h2" />
++  <path d="M7 2v2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/trackers.svg b/src/gui/prism/Glacier/icons/trackers.svg
+new file mode 100644
+index 0000000..31d7683
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/trackers.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-radio"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M16.247 7.761a6 6 0 0 1 0 8.478" />
++  <path d="M19.075 4.933a10 10 0 0 1 0 14.134" />
++  <path d="M4.925 19.067a10 10 0 0 1 0-14.134" />
++  <path d="M7.753 16.239a6 6 0 0 1 0-8.478" />
++  <circle cx="12" cy="12" r="2" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/upload.svg b/src/gui/prism/Glacier/icons/upload.svg
+new file mode 100644
+index 0000000..d6ddce9
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/upload.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-up-from-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#007771"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m18 9-6-6-6 6" />
++  <path d="M12 3v14" />
++  <path d="M5 21h14" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/uploading.svg b/src/gui/prism/Glacier/icons/uploading.svg
+new file mode 100644
+index 0000000..4038988
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/uploading.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-up-from-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m18 9-6-6-6 6" />
++  <path d="M12 3v14" />
++  <path d="M5 21h14" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/view-categories.svg b/src/gui/prism/Glacier/icons/view-categories.svg
+new file mode 100644
+index 0000000..b2d162c
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/view-categories.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/view-refresh.svg b/src/gui/prism/Glacier/icons/view-refresh.svg
+new file mode 100644
+index 0000000..10e89ef
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/view-refresh.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-refresh-cw"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++  <path d="M21 3v5h-5" />
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++  <path d="M8 16H3v5" />
++</svg>
+diff --git a/src/gui/prism/Glacier/icons/view-statistics.svg b/src/gui/prism/Glacier/icons/view-statistics.svg
+new file mode 100644
+index 0000000..f0d8cb6
+--- /dev/null
++++ b/src/gui/prism/Glacier/icons/view-statistics.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chart-no-axes-combined"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#244972"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 16v5" />
++  <path d="M16 14.639V21" />
++  <path d="M20 10.656V21" />
++  <path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" />
++  <path d="M4 18.463V21" />
++  <path d="M8 14.656V21" />
++</svg>
+diff --git a/src/gui/prism/Glacier/stylesheet.qss b/src/gui/prism/Glacier/stylesheet.qss
+new file mode 100644
+index 0000000..4a36822
+--- /dev/null
++++ b/src/gui/prism/Glacier/stylesheet.qss
+@@ -0,0 +1,104 @@
++/* Prism | Spatial desktop */
++QMainWindow, QDialog, QWizard, QMessageBox, QDockWidget { background:#e6f1ff; color:#102b4e; }
++QMainWindow#MainWindow > QWidget#centralWidget { background:transparent; border:none; }
++QMenuBar { background:#e3f1ff; color:#29486e; padding:4px 10px 2px; }
++QMenuBar::item { padding:4px 9px; border-radius:8px; }
++QMenuBar::item:selected { background:rgba(143,201,255,70); }
++QMenu, QToolTip { background:#f8fcff; border:1px solid #b1cae8; padding:5px; color:#102b4e; }
++QMenu::item { padding:6px 25px; border-radius:7px; }
++QMenu::item:selected { background:rgba(83,163,255,67); color:#102b4e; }
++QMenu::separator { height:1px; background:#b1cae8; margin:4px 8px; }
++QToolBar { background:#e3f1ff; spacing:5px; padding:6px 17px 10px; border:none; border-bottom:1px solid rgba(255,255,255,225); }
++QToolBar QFrame { color:#b1cae8; }
++QToolButton, QStatusBar QPushButton { background:transparent; border:1px solid transparent; border-radius:11px; padding:5px; color:#29486e; }
++QToolBar QToolButton { padding:7px; border-radius:16px; }
++QToolBar QToolButton::menu-indicator { image:none; }
++QToolButton:hover, QStatusBar QPushButton:hover { background:rgba(143,201,255,70); border-color:rgba(255,255,255,225); }
++QToolButton:pressed, QToolButton:checked { background:rgba(83,163,255,67); color:#075bcf; border-color:#b1cae8; }
++QToolButton#prismAdd, QPushButton:default { color:white; font-weight:600; border-radius:15px; border:1px solid #408ef5; background:qlineargradient(x1:0,y1:0,x2:1,y2:0.7,stop:0 #207bfa,stop:1 #0b55d6); padding:8px 17px; }
++QToolButton#prismAdd:hover, QPushButton:default:hover { background:#206bea; color:white; }
++QPushButton { padding:6px 13px; background:rgba(255,255,255,205); border:1px solid #b1cae8; border-radius:12px; color:#102b4e; }
++QPushButton:checked, QPushButton:pressed, QPushButton:hover { background:rgba(83,163,255,67); border-color:#b1cae8; }
++QPushButton:flat { background:transparent; padding:2px; border:none; }
++QComboBox, QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit {
++    color:#102b4e; background:rgba(255,255,255,205); border:1px solid #b1cae8; border-radius:9px;
++    padding:5px 8px; selection-background-color:#1e61d1; selection-color:white;
++}
++QLineEdit { placeholder-text-color:#425f81; }
++QComboBox { padding-right:21px; }
++QComboBox::drop-down { width:21px; border:none; }
++QComboBox::down-arrow { image:url(:/prism/Glacier/icons/prism-arrow.svg); width:14px; height:14px; }
++QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit { border:none; padding:0; }
++QComboBox QAbstractItemView { background:#f8fcff; color:#102b4e; selection-background-color:rgba(83,163,255,67); border:1px solid #b1cae8; }
++QToolBar QLineEdit { padding:8px 12px; border-radius:17px; }
++QToolBar QComboBox { padding:8px 24px 8px 12px; border-radius:17px; }
++QAbstractButton:focus, QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus, QTextEdit:focus { border:1px solid #075bcf; }
++QAbstractButton:disabled, QAbstractSpinBox:disabled, QMenu::item:disabled, QMenuBar::item:disabled, QComboBox:disabled, QLineEdit:disabled { color:#71859e; }
++QCheckBox::indicator, QGroupBox::indicator { width:14px; height:14px; background:rgba(255,255,255,205); border-radius:5px; border:1px solid #425f81; }
++QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#1267e4; border-color:#1267e4; image:url(:/prism/Glacier/icons/prism-check.svg); }
++QCheckBox::indicator:indeterminate { background:#075bcf; }
++QGroupBox { border:1px solid #b1cae8; border-radius:14px; margin-top:0.9em; padding:0.7em 7px 6px; }
++QGroupBox::title { subcontrol-origin:margin; subcontrol-position:top left; left:10px; padding:0 4px; color:#29486e; font-weight:600; }
++QTabWidget::pane { background:transparent; border:none; }
++QTabBar::tab { padding:7px 14px; border-radius:12px; color:#29486e; margin:1px 2px 5px; background:transparent; }
++QTabBar::tab:hover, QTabBar::tab:selected { background:rgba(255,255,255,205); color:#075bcf; }
++QAbstractItemView { background:rgba(255,255,255,205); color:#102b4e; border:1px solid #b1cae8; border-radius:10px; selection-background-color:rgba(83,163,255,67); selection-color:#102b4e; alternate-background-color:rgba(201,225,255,35); outline:0; gridline-color:#b1cae8; }
++QTreeView::item, QListView::item { padding:4px 1px; }
++QTreeView::item:hover, QListView::item:hover { background:rgba(143,201,255,70); }
++QTreeView::item:selected, QListView::item:selected { background:rgba(83,163,255,67); color:#102b4e; }
++QAbstractItemView::item:focus { border:1px solid #075bcf; }
++QHeaderView { background:transparent; color:#29486e; border:none; }
++QHeaderView::section { background:transparent; color:#29486e; font-weight:600; padding:9px 5px; border:none; border-bottom:1px solid rgba(61,114,172,36); }
++QHeaderView::section:hover { color:#075bcf; background:rgba(143,201,255,70); }
++QSplitter::handle { background:transparent; }
++QSplitter::handle:vertical { height:13px; }
++QSplitter::handle:horizontal { width:14px; }
++QSplitter::handle:hover { background:rgba(143,201,255,70); border-radius:6px; }
++TransferListFiltersWidget { background:qlineargradient(x1:0,y1:0,x2:0.7,y2:1,stop:0 rgba(255,255,255,232),stop:0.65 rgba(244,250,255,204),stop:1 rgba(228,244,255,155)); border:1px solid rgba(255,255,255,225); border-radius:26px; }
++TransferListFiltersWidget QScrollArea, TransferListFiltersWidget QScrollArea QWidget, TransferListFiltersWidget QAbstractItemView { background:transparent; border:none; alternate-background-color:transparent; }
++TransferListFiltersWidget QAbstractItemView::item { padding:6px 2px; border:1px solid transparent; border-radius:13px; }
++TransferListFiltersWidget QAbstractItemView::item:selected { background:rgba(143,201,255,70); color:#102b4e; border:1px solid rgba(255,255,255,225); }
++TransferListFiltersWidget QAbstractItemView::item:hover { background:rgba(83,163,255,67); }
++TransferListFiltersWidget QCheckBox { color:#425f81; padding:6px 0 3px; }
++TransferListWidget { background:qlineargradient(x1:0,y1:0,x2:0.1,y2:1,stop:0 rgba(255,255,255,232),stop:0.52 rgba(244,250,255,204),stop:1 rgba(228,244,255,155)); alternate-background-color:rgba(201,225,255,35); border:1px solid rgba(255,255,255,225); border-radius:24px; padding:7px 10px 10px; }
++TransferListWidget::item { padding:5px 3px; border-bottom:1px solid rgba(61,114,172,36); }
++TransferListWidget::item:hover { background:rgba(143,201,255,70); }
++TransferListWidget::item:selected { background:rgba(83,163,255,67); color:#102b4e; border-bottom:1px solid rgba(61,114,172,36); }
++TransferListWidget::item:focus { border:none; border-bottom:1px solid #075bcf; }
++QStatusBar { background:#e3f1ff; color:#29486e; border-top:1px solid rgba(255,255,255,225); padding:3px 9px; }
++QStatusBar::item { border:none; }
++QProgressBar { color:#29486e; background:rgba(201,225,255,35); border:1px solid #b1cae8; border-radius:7px; text-align:center; }
++QProgressBar::chunk { background:#236ada; border-radius:6px; }
++QScrollBar:vertical { width:7px; margin:0; background:transparent; }
++QScrollBar:horizontal { height:7px; margin:0; background:transparent; }
++QScrollBar::handle { background:rgba(50,104,173,89); min-width:28px; min-height:28px; border-radius:3px; }
++QScrollBar::handle:hover { background:#075bcf; }
++QScrollBar::add-line,QScrollBar::sub-line { width:0;height:0; }
++QScrollBar::add-page,QScrollBar::sub-page { background:transparent; }
++TransferListFiltersWidget QScrollBar:vertical { width:6px; }
++QToolButton#prismGraphToggle { background:rgba(255,255,255,205); border:1px solid rgba(255,255,255,225); border-radius:17px; padding:8px; }
++QToolButton#prismGraphToggle:checked, QToolButton#prismGraphToggle:hover { background:rgba(83,163,255,67); border-color:#075bcf; }
++QWidget#PropertiesWidget { background:qlineargradient(x1:0,y1:0,x2:0.6,y2:1,stop:0 rgba(255,255,255,232),stop:1 rgba(244,250,255,204)); border:1px solid rgba(255,255,255,225); border-radius:24px; padding:7px; }
++QWidget#pageGeneral, QWidget#scrollAreaWidgetContents, QScrollArea#scrollArea, QWidget#groupBar { background:transparent; border:none; }
++QPushButton#prismTab { color:#29486e; padding:7px 11px; border:1px solid transparent; background:transparent; border-radius:15px; }
++QPushButton#prismTab:hover { background:rgba(143,201,255,70); }
++QPushButton#prismTab:pressed, QPushButton#prismTab:checked, QPushButton#prismTab:focus { background:rgba(255,255,255,205); color:#075bcf; border:1px solid rgba(255,255,255,225); }
++QPushButton#prismDetails { color:#075bcf; background:rgba(255,255,255,205); padding:6px 13px; border:1px solid rgba(255,255,255,225); border-radius:14px; }
++QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:rgba(83,163,255,67); }
++QLabel#labelProgressVal, QLabel#labelAverageAvailabilityVal {font-weight:600; color:#075bcf;}
++QWidget#groupBar QLabel { color:#29486e; }
++QGroupBox#groupTransferBox, QGroupBox#groupInfosBox { background:rgba(201,225,255,35); padding:12px 12px 9px; border-radius:14px; }
++QWidget#prismHeader { background:rgba(255,255,255,232); border-radius:16px; border:1px solid rgba(255,255,255,225); }
++QLabel#prismTitle { color:#102b4e; font-size:16px; font-weight:600; background:transparent; }
++QLabel#prismMode { color:#075bcf; padding:4px 10px; }
++QLabel#prismIncoming { color:#29486e; }
++QLineEdit#prismFindSetting { padding:7px 10px; border-radius:13px; }
++QListWidget#tabSelection { padding:5px; border:1px solid rgba(255,255,255,225); border-radius:15px; background:rgba(244,250,255,204); }
++QListWidget#tabSelection::item { padding:6px 10px; color:#29486e; border-radius:12px; border:1px solid transparent; }
++QListWidget#tabSelection::item:selected { background:rgba(83,163,255,67); color:#075bcf; }
++QDialog QGroupBox { background:rgba(244,250,255,204); padding:0.85em 8px 8px; margin-top:1em; }
++QDialog QDialogButtonBox QPushButton { padding:8px 17px; }
++QWidget[prismMatch="true"] { background:rgba(83,163,255,67); color:#102b4e; border-radius:7px; }
++QDialog#prismJump QListView { background:rgba(244,250,255,204); border:1px solid rgba(255,255,255,225); border-radius:19px; padding:5px; }
++QLineEdit#prismJumpSearch { font-size:15px; border-radius:19px; padding:10px 13px; }
++QLabel#prismHint { color:#29486e; padding:3px; }
+diff --git a/src/gui/prism/Glacier/theme.qrc b/src/gui/prism/Glacier/theme.qrc
+new file mode 100644
+index 0000000..e5b38c4
+--- /dev/null
++++ b/src/gui/prism/Glacier/theme.qrc
+@@ -0,0 +1,72 @@
++<RCC>
++    <qresource prefix="/">
++        <file>config.json</file>
++        <file>icons/application-rss.svg</file>
++        <file>icons/browser-cookies.svg</file>
++        <file>icons/chart-line.svg</file>
++        <file>icons/checked-completed.svg</file>
++        <file>icons/checked.svg</file>
++        <file>icons/configure.svg</file>
++        <file>icons/directory.svg</file>
++        <file>icons/download.svg</file>
++        <file>icons/downloading.svg</file>
++        <file>icons/edit-find.svg</file>
++        <file>icons/edit-rename.svg</file>
++        <file>icons/error.svg</file>
++        <file>icons/filter-active.svg</file>
++        <file>icons/filter-all.svg</file>
++        <file>icons/filter-inactive.svg</file>
++        <file>icons/filter-stalled.svg</file>
++        <file>icons/folder-open.svg</file>
++        <file>icons/folder-remote.svg</file>
++        <file>icons/force-recheck.svg</file>
++        <file>icons/go-bottom.svg</file>
++        <file>icons/go-down.svg</file>
++        <file>icons/go-top.svg</file>
++        <file>icons/go-up.svg</file>
++        <file>icons/help-about.svg</file>
++        <file>icons/help-contents.svg</file>
++        <file>icons/insert-link.svg</file>
++        <file>icons/list-add.svg</file>
++        <file>icons/list-remove.svg</file>
++        <file>icons/network-connect.svg</file>
++        <file>icons/network-server.svg</file>
++        <file>icons/object-locked.svg</file>
++        <file>icons/pause-session.svg</file>
++        <file>icons/peers.svg</file>
++        <file>icons/plugins.svg</file>
++        <file>icons/preferences-advanced.svg</file>
++        <file>icons/preferences-bittorrent.svg</file>
++        <file>icons/preferences-desktop.svg</file>
++        <file>icons/preferences-search.svg</file>
++        <file>icons/preferences-webui.svg</file>
++        <file>icons/prism-arrow.svg</file>
++        <file>icons/prism-check.svg</file>
++        <file>icons/prism-drive.svg</file>
++        <file>icons/prism-inbox.svg</file>
++        <file>icons/prism-palette.svg</file>
++        <file>icons/prism-queue.svg</file>
++        <file>icons/queued.svg</file>
++        <file>icons/ratio.svg</file>
++        <file>icons/set-location.svg</file>
++        <file>icons/slow.svg</file>
++        <file>icons/slow_off.svg</file>
++        <file>icons/speedometer.svg</file>
++        <file>icons/stalledDL.svg</file>
++        <file>icons/stalledUP.svg</file>
++        <file>icons/stopped.svg</file>
++        <file>icons/tags.svg</file>
++        <file>icons/torrent-creator.svg</file>
++        <file>icons/torrent-magnet.svg</file>
++        <file>icons/torrent-start.svg</file>
++        <file>icons/torrent-stop.svg</file>
++        <file>icons/trackerless.svg</file>
++        <file>icons/trackers.svg</file>
++        <file>icons/upload.svg</file>
++        <file>icons/uploading.svg</file>
++        <file>icons/view-categories.svg</file>
++        <file>icons/view-refresh.svg</file>
++        <file>icons/view-statistics.svg</file>
++        <file>stylesheet.qss</file>
++    </qresource>
++</RCC>
+diff --git a/src/gui/prism/Orbit/config.json b/src/gui/prism/Orbit/config.json
+new file mode 100644
+index 0000000..b40f30e
+--- /dev/null
++++ b/src/gui/prism/Orbit/config.json
+@@ -0,0 +1,54 @@
++{
++    "colors": {
++        "Palette.Window": "#0e2443",
++        "Palette.WindowText": "#f1f7ff",
++        "Palette.Base": "#112845",
++        "Palette.AlternateBase": "#132f55",
++        "Palette.ToolTipBase": "#112845",
++        "Palette.ToolTipText": "#f1f7ff",
++        "Palette.Text": "#f1f7ff",
++        "Palette.BrightText": "#f1f7ff",
++        "Palette.Highlight": "#1268d8",
++        "Palette.HighlightedText": "#ffffff",
++        "Palette.Button": "#0c1d39",
++        "Palette.ButtonText": "#f1f7ff",
++        "Palette.Link": "#82cfff",
++        "Palette.LinkVisited": "#82cfff",
++        "Palette.Light": "#5775a1",
++        "Palette.Midlight": "#355786",
++        "Palette.Mid": "#355786",
++        "Palette.Dark": "#06182e",
++        "Palette.Shadow": "#051326",
++        "Palette.WindowTextDisabled": "#8198b6",
++        "Palette.TextDisabled": "#8198b6",
++        "Palette.ButtonTextDisabled": "#8198b6",
++        "Palette.HighlightedTextDisabled": "#8198b6",
++        "Palette.ToolTipTextDisabled": "#8198b6",
++        "Palette.BrightTextDisabled": "#8198b6",
++        "TransferList.Downloading": "#91caff",
++        "TransferList.StalledDownloading": "#91caff",
++        "TransferList.DownloadingMetadata": "#91caff",
++        "TransferList.ForcedDownloadingMetadata": "#91caff",
++        "TransferList.ForcedDownloading": "#91caff",
++        "TransferList.Uploading": "#54dac4",
++        "TransferList.StalledUploading": "#54dac4",
++        "TransferList.ForcedUploading": "#54dac4",
++        "TransferList.QueuedDownloading": "#e9bd79",
++        "TransferList.QueuedUploading": "#e9bd79",
++        "TransferList.CheckingDownloading": "#e9bd79",
++        "TransferList.CheckingUploading": "#e9bd79",
++        "TransferList.CheckingResumeData": "#e9bd79",
++        "TransferList.StoppedDownloading": "#c1d5eb",
++        "TransferList.StoppedUploading": "#c1d5eb",
++        "TransferList.Moving": "#91caff",
++        "TransferList.MissingFiles": "#fb889f",
++        "TransferList.Error": "#fb889f",
++        "Log.Warning": "#ffc67c",
++        "Log.Critical": "#ff9aa9",
++        "Log.Info": "#98ceff",
++        "Log.Normal": "#e6edff",
++        "Log.TimeStamp": "#9ca7c1",
++        "RSS.ReadArticle": "#a6b0c7",
++        "RSS.UnreadArticle": "#f1f5ff"
++    }
++}
+diff --git a/src/gui/prism/Orbit/icons/application-rss.svg b/src/gui/prism/Orbit/icons/application-rss.svg
+new file mode 100644
+index 0000000..4c4472e
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/application-rss.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-rss"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M4 11a9 9 0 0 1 9 9" />
++  <path d="M4 4a16 16 0 0 1 16 16" />
++  <circle cx="5" cy="19" r="1" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/browser-cookies.svg b/src/gui/prism/Orbit/icons/browser-cookies.svg
+new file mode 100644
+index 0000000..57aac25
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/browser-cookies.svg
+@@ -0,0 +1,23 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-cookie"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 17h.01" />
++  <path d="M11.496 2c.324-.016.558.292.529.615a4 4 0 0 0 4.235 4.368.713.713 0 0 1 .758.757 4 4 0 0 0 4.366 4.237c.323-.03.63.204.614.527a10 10 0 0 1-2.915 6.566A1 1 0 1 1 4.93 4.918 10 10 0 0 1 11.496 2" />
++  <path d="M12 12h.01" />
++  <path d="M16 16h.01" />
++  <path d="M16 3h.01" />
++  <path d="M21 4h.01" />
++  <path d="M21 8h.01" />
++  <path d="M7 14h.01" />
++  <path d="M9 8h.01" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/chart-line.svg b/src/gui/prism/Orbit/icons/chart-line.svg
+new file mode 100644
+index 0000000..bc6670c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/chart-line.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chart-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
++  <path d="m19 9-5 5-4-4-3 3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/checked-completed.svg b/src/gui/prism/Orbit/icons/checked-completed.svg
+new file mode 100644
+index 0000000..6227616
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/checked-completed.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-circle-check"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#77caff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="m16 9-5.5 5.5L8 12" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/checked.svg b/src/gui/prism/Orbit/icons/checked.svg
+new file mode 100644
+index 0000000..72f6cd6
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/checked.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-check"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 6 9 17l-5-5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/configure.svg b/src/gui/prism/Orbit/icons/configure.svg
+new file mode 100644
+index 0000000..7995f52
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/configure.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-settings"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
++  <circle cx="12" cy="12" r="3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/directory.svg b/src/gui/prism/Orbit/icons/directory.svg
+new file mode 100644
+index 0000000..f86da11
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/directory.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/download.svg b/src/gui/prism/Orbit/icons/download.svg
+new file mode 100644
+index 0000000..8825e9f
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/download.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#91caff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 5v14" />
++  <path d="m19 12-7 7-7-7" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/downloading.svg b/src/gui/prism/Orbit/icons/downloading.svg
+new file mode 100644
+index 0000000..d014b25
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/downloading.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-down-to-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#91caff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 17V3" />
++  <path d="m6 11 6 6 6-6" />
++  <path d="M19 21H5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/edit-find.svg b/src/gui/prism/Orbit/icons/edit-find.svg
+new file mode 100644
+index 0000000..cbf4292
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/edit-find.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-search"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m21 21-4.34-4.34" />
++  <circle cx="11" cy="11" r="8" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/edit-rename.svg b/src/gui/prism/Orbit/icons/edit-rename.svg
+new file mode 100644
+index 0000000..1a91b0c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/edit-rename.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-pencil"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
++  <path d="m15 5 4 4" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/error.svg b/src/gui/prism/Orbit/icons/error.svg
+new file mode 100644
+index 0000000..2eca11b
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/error.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-circle-alert"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#ff8397"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <line x1="12" x2="12" y1="8" y2="12" />
++  <line x1="12" x2="12.01" y1="16" y2="16" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/filter-active.svg b/src/gui/prism/Orbit/icons/filter-active.svg
+new file mode 100644
+index 0000000..b0f4973
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/filter-active.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-activity"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/filter-all.svg b/src/gui/prism/Orbit/icons/filter-all.svg
+new file mode 100644
+index 0000000..626d0ae
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/filter-all.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-layout-grid"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="7" height="7" x="3" y="3" rx="1" />
++  <rect width="7" height="7" x="14" y="3" rx="1" />
++  <rect width="7" height="7" x="14" y="14" rx="1" />
++  <rect width="7" height="7" x="3" y="14" rx="1" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/filter-inactive.svg b/src/gui/prism/Orbit/icons/filter-inactive.svg
+new file mode 100644
+index 0000000..fe374a5
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/filter-inactive.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-moon"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/filter-stalled.svg b/src/gui/prism/Orbit/icons/filter-stalled.svg
+new file mode 100644
+index 0000000..c541473
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/filter-stalled.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-circle-pause"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <line x1="10" x2="10" y1="15" y2="9" />
++  <line x1="14" x2="14" y1="15" y2="9" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/folder-open.svg b/src/gui/prism/Orbit/icons/folder-open.svg
+new file mode 100644
+index 0000000..8c99270
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/folder-open.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder-open"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/folder-remote.svg b/src/gui/prism/Orbit/icons/folder-remote.svg
+new file mode 100644
+index 0000000..0fb6095
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/folder-remote.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-layers"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
++  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
++  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/force-recheck.svg b/src/gui/prism/Orbit/icons/force-recheck.svg
+new file mode 100644
+index 0000000..2a953f6
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/force-recheck.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-refresh-cw"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++  <path d="M21 3v5h-5" />
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++  <path d="M8 16H3v5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/go-bottom.svg b/src/gui/prism/Orbit/icons/go-bottom.svg
+new file mode 100644
+index 0000000..e961981
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/go-bottom.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevrons-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m7 6 5 5 5-5" />
++  <path d="m7 13 5 5 5-5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/go-down.svg b/src/gui/prism/Orbit/icons/go-down.svg
+new file mode 100644
+index 0000000..5fb72ca
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/go-down.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevron-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m6 9 6 6 6-6" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/go-top.svg b/src/gui/prism/Orbit/icons/go-top.svg
+new file mode 100644
+index 0000000..03eea82
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/go-top.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevrons-up"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m17 11-5-5-5 5" />
++  <path d="m17 18-5-5-5 5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/go-up.svg b/src/gui/prism/Orbit/icons/go-up.svg
+new file mode 100644
+index 0000000..0d6f42f
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/go-up.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevron-up"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m18 15-6-6-6 6" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/help-about.svg b/src/gui/prism/Orbit/icons/help-about.svg
+new file mode 100644
+index 0000000..7ada8db
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/help-about.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-info"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="M12 16v-4" />
++  <path d="M12 8h.01" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/help-contents.svg b/src/gui/prism/Orbit/icons/help-contents.svg
+new file mode 100644
+index 0000000..5c4a790
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/help-contents.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-book-open"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 5v16" />
++  <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/insert-link.svg b/src/gui/prism/Orbit/icons/insert-link.svg
+new file mode 100644
+index 0000000..5fecd99
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/insert-link.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-link-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M9 17H7A5 5 0 0 1 7 7h2" />
++  <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
++  <line x1="8" x2="16" y1="12" y2="12" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/list-add.svg b/src/gui/prism/Orbit/icons/list-add.svg
+new file mode 100644
+index 0000000..6989827
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/list-add.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-plus"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#ffffff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M5 12h14" />
++  <path d="M12 5v14" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/list-remove.svg b/src/gui/prism/Orbit/icons/list-remove.svg
+new file mode 100644
+index 0000000..eb568e9
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/list-remove.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-trash-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#ff8397"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M10 11v6" />
++  <path d="M14 11v6" />
++  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
++  <path d="M3 6h18" />
++  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/network-connect.svg b/src/gui/prism/Orbit/icons/network-connect.svg
+new file mode 100644
+index 0000000..d1ad3a4
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/network-connect.svg
+@@ -0,0 +1,21 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-cable"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" />
++  <path d="M17 21v-2" />
++  <path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" />
++  <path d="M21 21v-2" />
++  <path d="M3 5V3" />
++  <path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" />
++  <path d="M7 5V3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/network-server.svg b/src/gui/prism/Orbit/icons/network-server.svg
+new file mode 100644
+index 0000000..60eae27
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/network-server.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-server"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
++  <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
++  <line x1="6" x2="6.01" y1="6" y2="6" />
++  <line x1="6" x2="6.01" y1="18" y2="18" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/object-locked.svg b/src/gui/prism/Orbit/icons/object-locked.svg
+new file mode 100644
+index 0000000..9f6d7cb
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/object-locked.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-lock-keyhole"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="16" r="1" />
++  <rect x="3" y="10" width="18" height="12" rx="2" />
++  <path d="M7 10V7a5 5 0 0 1 10 0v3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/pause-session.svg b/src/gui/prism/Orbit/icons/pause-session.svg
+new file mode 100644
+index 0000000..b0c5057
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/pause-session.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-pause"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect x="14" y="3" width="5" height="18" rx="1" />
++  <rect x="5" y="3" width="5" height="18" rx="1" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/peers.svg b/src/gui/prism/Orbit/icons/peers.svg
+new file mode 100644
+index 0000000..8c5f7b3
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/peers.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-users"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
++  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
++  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
++  <circle cx="9" cy="7" r="4" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/plugins.svg b/src/gui/prism/Orbit/icons/plugins.svg
+new file mode 100644
+index 0000000..256bb21
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/plugins.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-blocks"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
++  <rect x="14" y="2" width="8" height="8" rx="1" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/preferences-advanced.svg b/src/gui/prism/Orbit/icons/preferences-advanced.svg
+new file mode 100644
+index 0000000..a7e81b8
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/preferences-advanced.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-settings-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M14 17H5" />
++  <path d="M19 7h-9" />
++  <circle cx="17" cy="17" r="3" />
++  <circle cx="7" cy="7" r="3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/preferences-bittorrent.svg b/src/gui/prism/Orbit/icons/preferences-bittorrent.svg
+new file mode 100644
+index 0000000..2ef2ebd
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/preferences-bittorrent.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-network"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect x="16" y="16" width="6" height="6" rx="1" />
++  <rect x="2" y="16" width="6" height="6" rx="1" />
++  <rect x="9" y="2" width="6" height="6" rx="1" />
++  <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
++  <path d="M12 12V8" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/preferences-desktop.svg b/src/gui/prism/Orbit/icons/preferences-desktop.svg
+new file mode 100644
+index 0000000..b77f4c3
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/preferences-desktop.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-panels-top-left"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++  <path d="M3 9h18" />
++  <path d="M9 21V9" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/preferences-search.svg b/src/gui/prism/Orbit/icons/preferences-search.svg
+new file mode 100644
+index 0000000..cbf4292
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/preferences-search.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-search"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m21 21-4.34-4.34" />
++  <circle cx="11" cy="11" r="8" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/preferences-webui.svg b/src/gui/prism/Orbit/icons/preferences-webui.svg
+new file mode 100644
+index 0000000..0401bc0
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/preferences-webui.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-monitor"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="20" height="14" x="2" y="3" rx="2" />
++  <line x1="8" x2="16" y1="21" y2="21" />
++  <line x1="12" x2="12" y1="17" y2="21" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/prism-arrow.svg b/src/gui/prism/Orbit/icons/prism-arrow.svg
+new file mode 100644
+index 0000000..5fb72ca
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/prism-arrow.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chevron-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m6 9 6 6 6-6" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/prism-check.svg b/src/gui/prism/Orbit/icons/prism-check.svg
+new file mode 100644
+index 0000000..d3c5c3c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/prism-check.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-check"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#ffffff"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 6 9 17l-5-5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/prism-drive.svg b/src/gui/prism/Orbit/icons/prism-drive.svg
+new file mode 100644
+index 0000000..e173311
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/prism-drive.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-hard-drive"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M10 16h.01" />
++  <path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
++  <path d="M21.946 12.013H2.054" />
++  <path d="M6 16h.01" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/prism-inbox.svg b/src/gui/prism/Orbit/icons/prism-inbox.svg
+new file mode 100644
+index 0000000..e7c872a
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/prism-inbox.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder-down"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++  <path d="M12 10v6" />
++  <path d="m15 13-3 3-3-3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/prism-palette.svg b/src/gui/prism/Orbit/icons/prism-palette.svg
+new file mode 100644
+index 0000000..6d620e3
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/prism-palette.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-swatch-book"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z" />
++  <path d="M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7" />
++  <path d="M7 17h.01" />
++  <path d="m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/prism-queue.svg b/src/gui/prism/Orbit/icons/prism-queue.svg
+new file mode 100644
+index 0000000..f6ef78c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/prism-queue.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-list-ordered"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 5h10" />
++  <path d="M11 12h10" />
++  <path d="M11 19h10" />
++  <path d="M4 4h1v5" />
++  <path d="M4 9h2" />
++  <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/queued.svg b/src/gui/prism/Orbit/icons/queued.svg
+new file mode 100644
+index 0000000..f6ef78c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/queued.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-list-ordered"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11 5h10" />
++  <path d="M11 12h10" />
++  <path d="M11 19h10" />
++  <path d="M4 4h1v5" />
++  <path d="M4 9h2" />
++  <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/ratio.svg b/src/gui/prism/Orbit/icons/ratio.svg
+new file mode 100644
+index 0000000..3846901
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/ratio.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-scale"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 3v18" />
++  <path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
++  <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
++  <path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
++  <path d="M7 21h10" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/set-location.svg b/src/gui/prism/Orbit/icons/set-location.svg
+new file mode 100644
+index 0000000..6bd73a1
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/set-location.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder-input"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M2 13h8" />
++  <path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1" />
++  <path d="m7 16 3-3-3-3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/slow.svg b/src/gui/prism/Orbit/icons/slow.svg
+new file mode 100644
+index 0000000..2c3aee4
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/slow.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-turtle"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m12 10 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a8 8 0 1 0-16 0v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3l2-4z" />
++  <path d="M4.82 7.9 8 10" />
++  <path d="M15.18 7.9 12 10" />
++  <path d="M16.93 10H20a2 2 0 0 1 0 4H2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/slow_off.svg b/src/gui/prism/Orbit/icons/slow_off.svg
+new file mode 100644
+index 0000000..a602e35
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/slow_off.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-rabbit"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M13 16a3 3 0 0 1 2.24 5" />
++  <path d="M18 12h.01" />
++  <path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3" />
++  <path d="M20 8.54V4a2 2 0 1 0-4 0v3" />
++  <path d="M7.612 12.524a3 3 0 1 0-1.6 4.3" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/speedometer.svg b/src/gui/prism/Orbit/icons/speedometer.svg
+new file mode 100644
+index 0000000..4a75ad7
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/speedometer.svg
+@@ -0,0 +1,16 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-gauge"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m12 14 4-4" />
++  <path d="M3.34 19a10 10 0 1 1 17.32 0" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/stalledDL.svg b/src/gui/prism/Orbit/icons/stalledDL.svg
+new file mode 100644
+index 0000000..61d3bcc
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/stalledDL.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-down-circle"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="M12 8v8" />
++  <path d="m8 12 4 4 4-4" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/stalledUP.svg b/src/gui/prism/Orbit/icons/stalledUP.svg
+new file mode 100644
+index 0000000..6900ac7
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/stalledUP.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-up-circle"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <circle cx="12" cy="12" r="10" />
++  <path d="m16 12-4-4-4 4" />
++  <path d="M12 16V8" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/stopped.svg b/src/gui/prism/Orbit/icons/stopped.svg
+new file mode 100644
+index 0000000..a089be0
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/stopped.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-square"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/tags.svg b/src/gui/prism/Orbit/icons/tags.svg
+new file mode 100644
+index 0000000..b45e69d
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/tags.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-tags"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z" />
++  <path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" />
++  <circle cx="10.5" cy="6.5" r=".5" fill="#cbd4eb" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/torrent-creator.svg b/src/gui/prism/Orbit/icons/torrent-creator.svg
+new file mode 100644
+index 0000000..676d109
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/torrent-creator.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-file-plus-2"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M11.35 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v5.35" />
++  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
++  <path d="M14 19h6" />
++  <path d="M17 16v6" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/torrent-magnet.svg b/src/gui/prism/Orbit/icons/torrent-magnet.svg
+new file mode 100644
+index 0000000..858746c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/torrent-magnet.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-magnet"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m12 15 4 4" />
++  <path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" />
++  <path d="m5 8 4 4" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/torrent-start.svg b/src/gui/prism/Orbit/icons/torrent-start.svg
+new file mode 100644
+index 0000000..f0312b5
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/torrent-start.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-play"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#64dfc4"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/torrent-stop.svg b/src/gui/prism/Orbit/icons/torrent-stop.svg
+new file mode 100644
+index 0000000..a089be0
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/torrent-stop.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-square"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <rect width="18" height="18" x="3" y="3" rx="2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/trackerless.svg b/src/gui/prism/Orbit/icons/trackerless.svg
+new file mode 100644
+index 0000000..7afe373
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/trackerless.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-unlink"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" />
++  <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" />
++  <path d="M17 20v2" />
++  <path d="M2 7h2" />
++  <path d="M20 17h2" />
++  <path d="M7 2v2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/trackers.svg b/src/gui/prism/Orbit/icons/trackers.svg
+new file mode 100644
+index 0000000..db59fae
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/trackers.svg
+@@ -0,0 +1,19 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-radio"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M16.247 7.761a6 6 0 0 1 0 8.478" />
++  <path d="M19.075 4.933a10 10 0 0 1 0 14.134" />
++  <path d="M4.925 19.067a10 10 0 0 1 0-14.134" />
++  <path d="M7.753 16.239a6 6 0 0 1 0-8.478" />
++  <circle cx="12" cy="12" r="2" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/upload.svg b/src/gui/prism/Orbit/icons/upload.svg
+new file mode 100644
+index 0000000..5603d84
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/upload.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-up-from-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#6bdac1"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m18 9-6-6-6 6" />
++  <path d="M12 3v14" />
++  <path d="M5 21h14" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/uploading.svg b/src/gui/prism/Orbit/icons/uploading.svg
+new file mode 100644
+index 0000000..f887ee8
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/uploading.svg
+@@ -0,0 +1,17 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-arrow-up-from-line"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="m18 9-6-6-6 6" />
++  <path d="M12 3v14" />
++  <path d="M5 21h14" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/view-categories.svg b/src/gui/prism/Orbit/icons/view-categories.svg
+new file mode 100644
+index 0000000..f86da11
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/view-categories.svg
+@@ -0,0 +1,15 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-folder"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/view-refresh.svg b/src/gui/prism/Orbit/icons/view-refresh.svg
+new file mode 100644
+index 0000000..2a953f6
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/view-refresh.svg
+@@ -0,0 +1,18 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-refresh-cw"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++  <path d="M21 3v5h-5" />
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++  <path d="M8 16H3v5" />
++</svg>
+diff --git a/src/gui/prism/Orbit/icons/view-statistics.svg b/src/gui/prism/Orbit/icons/view-statistics.svg
+new file mode 100644
+index 0000000..ec4d59c
+--- /dev/null
++++ b/src/gui/prism/Orbit/icons/view-statistics.svg
+@@ -0,0 +1,20 @@
++<!-- @license lucide-static v1.96.0 - ISC -->
++<svg
++  class="lucide lucide-chart-no-axes-combined"
++  xmlns="http://www.w3.org/2000/svg"
++  width="24"
++  height="24"
++  viewBox="0 0 24 24"
++  fill="none"
++  stroke="#cbd4eb"
++  stroke-width="1.7"
++  stroke-linecap="round"
++  stroke-linejoin="round"
++>
++  <path d="M12 16v5" />
++  <path d="M16 14.639V21" />
++  <path d="M20 10.656V21" />
++  <path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" />
++  <path d="M4 18.463V21" />
++  <path d="M8 14.656V21" />
++</svg>
+diff --git a/src/gui/prism/Orbit/stylesheet.qss b/src/gui/prism/Orbit/stylesheet.qss
+new file mode 100644
+index 0000000..dc42e7e
+--- /dev/null
++++ b/src/gui/prism/Orbit/stylesheet.qss
+@@ -0,0 +1,104 @@
++/* Prism | Spatial desktop */
++QMainWindow, QDialog, QWizard, QMessageBox, QDockWidget { background:#0e2443; color:#f1f7ff; }
++QMainWindow#MainWindow > QWidget#centralWidget { background:transparent; border:none; }
++QMenuBar { background:#0c1d39; color:#c7e2ff; padding:4px 10px 2px; }
++QMenuBar::item { padding:4px 9px; border-radius:8px; }
++QMenuBar::item:selected { background:rgba(125,189,255,35); }
++QMenu, QToolTip { background:#112845; border:1px solid #355786; padding:5px; color:#f1f7ff; }
++QMenu::item { padding:6px 25px; border-radius:7px; }
++QMenu::item:selected { background:rgba(39,111,203,87); color:#f1f7ff; }
++QMenu::separator { height:1px; background:#355786; margin:4px 8px; }
++QToolBar { background:#0c1d39; spacing:5px; padding:6px 17px 10px; border:none; border-bottom:1px solid rgba(174,217,255,107); }
++QToolBar QFrame { color:#355786; }
++QToolButton, QStatusBar QPushButton { background:transparent; border:1px solid transparent; border-radius:11px; padding:5px; color:#c7e2ff; }
++QToolBar QToolButton { padding:7px; border-radius:16px; }
++QToolBar QToolButton::menu-indicator { image:none; }
++QToolButton:hover, QStatusBar QPushButton:hover { background:rgba(125,189,255,35); border-color:rgba(174,217,255,107); }
++QToolButton:pressed, QToolButton:checked { background:rgba(39,111,203,87); color:#82cfff; border-color:#355786; }
++QToolButton#prismAdd, QPushButton:default { color:white; font-weight:600; border-radius:15px; border:1px solid #408ef5; background:qlineargradient(x1:0,y1:0,x2:1,y2:0.7,stop:0 #207bfa,stop:1 #0b55d6); padding:8px 17px; }
++QToolButton#prismAdd:hover, QPushButton:default:hover { background:#206bea; color:white; }
++QPushButton { padding:6px 13px; background:rgba(17,47,89,191); border:1px solid #355786; border-radius:12px; color:#f1f7ff; }
++QPushButton:checked, QPushButton:pressed, QPushButton:hover { background:rgba(39,111,203,87); border-color:#355786; }
++QPushButton:flat { background:transparent; padding:2px; border:none; }
++QComboBox, QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit {
++    color:#f1f7ff; background:rgba(17,47,89,191); border:1px solid #355786; border-radius:9px;
++    padding:5px 8px; selection-background-color:#1e61d1; selection-color:white;
++}
++QLineEdit { placeholder-text-color:#abcbea; }
++QComboBox { padding-right:21px; }
++QComboBox::drop-down { width:21px; border:none; }
++QComboBox::down-arrow { image:url(:/prism/Orbit/icons/prism-arrow.svg); width:14px; height:14px; }
++QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit { border:none; padding:0; }
++QComboBox QAbstractItemView { background:#112845; color:#f1f7ff; selection-background-color:rgba(39,111,203,87); border:1px solid #355786; }
++QToolBar QLineEdit { padding:8px 12px; border-radius:17px; }
++QToolBar QComboBox { padding:8px 24px 8px 12px; border-radius:17px; }
++QAbstractButton:focus, QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus, QTextEdit:focus { border:1px solid #82cfff; }
++QAbstractButton:disabled, QAbstractSpinBox:disabled, QMenu::item:disabled, QMenuBar::item:disabled, QComboBox:disabled, QLineEdit:disabled { color:#8198b6; }
++QCheckBox::indicator, QGroupBox::indicator { width:14px; height:14px; background:rgba(17,47,89,191); border-radius:5px; border:1px solid #abcbea; }
++QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#1267e4; border-color:#1267e4; image:url(:/prism/Orbit/icons/prism-check.svg); }
++QCheckBox::indicator:indeterminate { background:#82cfff; }
++QGroupBox { border:1px solid #355786; border-radius:14px; margin-top:0.9em; padding:0.7em 7px 6px; }
++QGroupBox::title { subcontrol-origin:margin; subcontrol-position:top left; left:10px; padding:0 4px; color:#c7e2ff; font-weight:600; }
++QTabWidget::pane { background:transparent; border:none; }
++QTabBar::tab { padding:7px 14px; border-radius:12px; color:#c7e2ff; margin:1px 2px 5px; background:transparent; }
++QTabBar::tab:hover, QTabBar::tab:selected { background:rgba(17,47,89,191); color:#82cfff; }
++QAbstractItemView { background:rgba(17,47,89,191); color:#f1f7ff; border:1px solid #355786; border-radius:10px; selection-background-color:rgba(39,111,203,87); selection-color:#f1f7ff; alternate-background-color:rgba(101,164,244,12); outline:0; gridline-color:#355786; }
++QTreeView::item, QListView::item { padding:4px 1px; }
++QTreeView::item:hover, QListView::item:hover { background:rgba(125,189,255,35); }
++QTreeView::item:selected, QListView::item:selected { background:rgba(39,111,203,87); color:#f1f7ff; }
++QAbstractItemView::item:focus { border:1px solid #82cfff; }
++QHeaderView { background:transparent; color:#c7e2ff; border:none; }
++QHeaderView::section { background:transparent; color:#c7e2ff; font-weight:600; padding:9px 5px; border:none; border-bottom:1px solid rgba(161,206,255,35); }
++QHeaderView::section:hover { color:#82cfff; background:rgba(125,189,255,35); }
++QSplitter::handle { background:transparent; }
++QSplitter::handle:vertical { height:13px; }
++QSplitter::handle:horizontal { width:14px; }
++QSplitter::handle:hover { background:rgba(125,189,255,35); border-radius:6px; }
++TransferListFiltersWidget { background:qlineargradient(x1:0,y1:0,x2:0.7,y2:1,stop:0 rgba(21,53,96,225),stop:0.65 rgba(10,29,60,213),stop:1 rgba(8,25,55,170)); border:1px solid rgba(174,217,255,107); border-radius:26px; }
++TransferListFiltersWidget QScrollArea, TransferListFiltersWidget QScrollArea QWidget, TransferListFiltersWidget QAbstractItemView { background:transparent; border:none; alternate-background-color:transparent; }
++TransferListFiltersWidget QAbstractItemView::item { padding:6px 2px; border:1px solid transparent; border-radius:13px; }
++TransferListFiltersWidget QAbstractItemView::item:selected { background:rgba(125,189,255,35); color:#f1f7ff; border:1px solid rgba(174,217,255,107); }
++TransferListFiltersWidget QAbstractItemView::item:hover { background:rgba(39,111,203,87); }
++TransferListFiltersWidget QCheckBox { color:#abcbea; padding:6px 0 3px; }
++TransferListWidget { background:qlineargradient(x1:0,y1:0,x2:0.1,y2:1,stop:0 rgba(21,53,96,225),stop:0.52 rgba(10,29,60,213),stop:1 rgba(8,25,55,170)); alternate-background-color:rgba(101,164,244,12); border:1px solid rgba(174,217,255,107); border-radius:24px; padding:7px 10px 10px; }
++TransferListWidget::item { padding:5px 3px; border-bottom:1px solid rgba(161,206,255,35); }
++TransferListWidget::item:hover { background:rgba(125,189,255,35); }
++TransferListWidget::item:selected { background:rgba(39,111,203,87); color:#f1f7ff; border-bottom:1px solid rgba(161,206,255,35); }
++TransferListWidget::item:focus { border:none; border-bottom:1px solid #82cfff; }
++QStatusBar { background:#0c1d39; color:#c7e2ff; border-top:1px solid rgba(174,217,255,107); padding:3px 9px; }
++QStatusBar::item { border:none; }
++QProgressBar { color:#c7e2ff; background:rgba(101,164,244,12); border:1px solid #355786; border-radius:7px; text-align:center; }
++QProgressBar::chunk { background:#236ada; border-radius:6px; }
++QScrollBar:vertical { width:7px; margin:0; background:transparent; }
++QScrollBar:horizontal { height:7px; margin:0; background:transparent; }
++QScrollBar::handle { background:rgba(161,210,255,102); min-width:28px; min-height:28px; border-radius:3px; }
++QScrollBar::handle:hover { background:#82cfff; }
++QScrollBar::add-line,QScrollBar::sub-line { width:0;height:0; }
++QScrollBar::add-page,QScrollBar::sub-page { background:transparent; }
++TransferListFiltersWidget QScrollBar:vertical { width:6px; }
++QToolButton#prismGraphToggle { background:rgba(17,47,89,191); border:1px solid rgba(174,217,255,107); border-radius:17px; padding:8px; }
++QToolButton#prismGraphToggle:checked, QToolButton#prismGraphToggle:hover { background:rgba(39,111,203,87); border-color:#82cfff; }
++QWidget#PropertiesWidget { background:qlineargradient(x1:0,y1:0,x2:0.6,y2:1,stop:0 rgba(21,53,96,225),stop:1 rgba(10,29,60,213)); border:1px solid rgba(174,217,255,107); border-radius:24px; padding:7px; }
++QWidget#pageGeneral, QWidget#scrollAreaWidgetContents, QScrollArea#scrollArea, QWidget#groupBar { background:transparent; border:none; }
++QPushButton#prismTab { color:#c7e2ff; padding:7px 11px; border:1px solid transparent; background:transparent; border-radius:15px; }
++QPushButton#prismTab:hover { background:rgba(125,189,255,35); }
++QPushButton#prismTab:pressed, QPushButton#prismTab:checked, QPushButton#prismTab:focus { background:rgba(17,47,89,191); color:#82cfff; border:1px solid rgba(174,217,255,107); }
++QPushButton#prismDetails { color:#82cfff; background:rgba(17,47,89,191); padding:6px 13px; border:1px solid rgba(174,217,255,107); border-radius:14px; }
++QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:rgba(39,111,203,87); }
++QLabel#labelProgressVal, QLabel#labelAverageAvailabilityVal {font-weight:600; color:#82cfff;}
++QWidget#groupBar QLabel { color:#c7e2ff; }
++QGroupBox#groupTransferBox, QGroupBox#groupInfosBox { background:rgba(101,164,244,12); padding:12px 12px 9px; border-radius:14px; }
++QWidget#prismHeader { background:rgba(21,53,96,225); border-radius:16px; border:1px solid rgba(174,217,255,107); }
++QLabel#prismTitle { color:#f1f7ff; font-size:16px; font-weight:600; background:transparent; }
++QLabel#prismMode { color:#82cfff; padding:4px 10px; }
++QLabel#prismIncoming { color:#c7e2ff; }
++QLineEdit#prismFindSetting { padding:7px 10px; border-radius:13px; }
++QListWidget#tabSelection { padding:5px; border:1px solid rgba(174,217,255,107); border-radius:15px; background:rgba(10,29,60,213); }
++QListWidget#tabSelection::item { padding:6px 10px; color:#c7e2ff; border-radius:12px; border:1px solid transparent; }
++QListWidget#tabSelection::item:selected { background:rgba(39,111,203,87); color:#82cfff; }
++QDialog QGroupBox { background:rgba(10,29,60,213); padding:0.85em 8px 8px; margin-top:1em; }
++QDialog QDialogButtonBox QPushButton { padding:8px 17px; }
++QWidget[prismMatch="true"] { background:rgba(39,111,203,87); color:#f1f7ff; border-radius:7px; }
++QDialog#prismJump QListView { background:rgba(10,29,60,213); border:1px solid rgba(174,217,255,107); border-radius:19px; padding:5px; }
++QLineEdit#prismJumpSearch { font-size:15px; border-radius:19px; padding:10px 13px; }
++QLabel#prismHint { color:#c7e2ff; padding:3px; }
+diff --git a/src/gui/prism/Orbit/theme.qrc b/src/gui/prism/Orbit/theme.qrc
+new file mode 100644
+index 0000000..e5b38c4
+--- /dev/null
++++ b/src/gui/prism/Orbit/theme.qrc
+@@ -0,0 +1,72 @@
++<RCC>
++    <qresource prefix="/">
++        <file>config.json</file>
++        <file>icons/application-rss.svg</file>
++        <file>icons/browser-cookies.svg</file>
++        <file>icons/chart-line.svg</file>
++        <file>icons/checked-completed.svg</file>
++        <file>icons/checked.svg</file>
++        <file>icons/configure.svg</file>
++        <file>icons/directory.svg</file>
++        <file>icons/download.svg</file>
++        <file>icons/downloading.svg</file>
++        <file>icons/edit-find.svg</file>
++        <file>icons/edit-rename.svg</file>
++        <file>icons/error.svg</file>
++        <file>icons/filter-active.svg</file>
++        <file>icons/filter-all.svg</file>
++        <file>icons/filter-inactive.svg</file>
++        <file>icons/filter-stalled.svg</file>
++        <file>icons/folder-open.svg</file>
++        <file>icons/folder-remote.svg</file>
++        <file>icons/force-recheck.svg</file>
++        <file>icons/go-bottom.svg</file>
++        <file>icons/go-down.svg</file>
++        <file>icons/go-top.svg</file>
++        <file>icons/go-up.svg</file>
++        <file>icons/help-about.svg</file>
++        <file>icons/help-contents.svg</file>
++        <file>icons/insert-link.svg</file>
++        <file>icons/list-add.svg</file>
++        <file>icons/list-remove.svg</file>
++        <file>icons/network-connect.svg</file>
++        <file>icons/network-server.svg</file>
++        <file>icons/object-locked.svg</file>
++        <file>icons/pause-session.svg</file>
++        <file>icons/peers.svg</file>
++        <file>icons/plugins.svg</file>
++        <file>icons/preferences-advanced.svg</file>
++        <file>icons/preferences-bittorrent.svg</file>
++        <file>icons/preferences-desktop.svg</file>
++        <file>icons/preferences-search.svg</file>
++        <file>icons/preferences-webui.svg</file>
++        <file>icons/prism-arrow.svg</file>
++        <file>icons/prism-check.svg</file>
++        <file>icons/prism-drive.svg</file>
++        <file>icons/prism-inbox.svg</file>
++        <file>icons/prism-palette.svg</file>
++        <file>icons/prism-queue.svg</file>
++        <file>icons/queued.svg</file>
++        <file>icons/ratio.svg</file>
++        <file>icons/set-location.svg</file>
++        <file>icons/slow.svg</file>
++        <file>icons/slow_off.svg</file>
++        <file>icons/speedometer.svg</file>
++        <file>icons/stalledDL.svg</file>
++        <file>icons/stalledUP.svg</file>
++        <file>icons/stopped.svg</file>
++        <file>icons/tags.svg</file>
++        <file>icons/torrent-creator.svg</file>
++        <file>icons/torrent-magnet.svg</file>
++        <file>icons/torrent-start.svg</file>
++        <file>icons/torrent-stop.svg</file>
++        <file>icons/trackerless.svg</file>
++        <file>icons/trackers.svg</file>
++        <file>icons/upload.svg</file>
++        <file>icons/uploading.svg</file>
++        <file>icons/view-categories.svg</file>
++        <file>icons/view-refresh.svg</file>
++        <file>icons/view-statistics.svg</file>
++        <file>stylesheet.qss</file>
++    </qresource>
++</RCC>
+diff --git a/src/gui/prism/prism.qrc b/src/gui/prism/prism.qrc
+index 157bf21..e345f3c 100644
+--- a/src/gui/prism/prism.qrc
++++ b/src/gui/prism/prism.qrc
+@@ -136,6 +136,142 @@
+         <file>Crimson/icons/view-refresh.svg</file>
+         <file>Crimson/icons/view-statistics.svg</file>
+         <file>Crimson/stylesheet.qss</file>
++        <file>Glacier/config.json</file>
++        <file>Glacier/icons/application-rss.svg</file>
++        <file>Glacier/icons/browser-cookies.svg</file>
++        <file>Glacier/icons/chart-line.svg</file>
++        <file>Glacier/icons/checked-completed.svg</file>
++        <file>Glacier/icons/checked.svg</file>
++        <file>Glacier/icons/configure.svg</file>
++        <file>Glacier/icons/directory.svg</file>
++        <file>Glacier/icons/download.svg</file>
++        <file>Glacier/icons/downloading.svg</file>
++        <file>Glacier/icons/edit-find.svg</file>
++        <file>Glacier/icons/edit-rename.svg</file>
++        <file>Glacier/icons/error.svg</file>
++        <file>Glacier/icons/filter-active.svg</file>
++        <file>Glacier/icons/filter-all.svg</file>
++        <file>Glacier/icons/filter-inactive.svg</file>
++        <file>Glacier/icons/filter-stalled.svg</file>
++        <file>Glacier/icons/folder-open.svg</file>
++        <file>Glacier/icons/folder-remote.svg</file>
++        <file>Glacier/icons/force-recheck.svg</file>
++        <file>Glacier/icons/go-bottom.svg</file>
++        <file>Glacier/icons/go-down.svg</file>
++        <file>Glacier/icons/go-top.svg</file>
++        <file>Glacier/icons/go-up.svg</file>
++        <file>Glacier/icons/help-about.svg</file>
++        <file>Glacier/icons/help-contents.svg</file>
++        <file>Glacier/icons/insert-link.svg</file>
++        <file>Glacier/icons/list-add.svg</file>
++        <file>Glacier/icons/list-remove.svg</file>
++        <file>Glacier/icons/network-connect.svg</file>
++        <file>Glacier/icons/network-server.svg</file>
++        <file>Glacier/icons/object-locked.svg</file>
++        <file>Glacier/icons/pause-session.svg</file>
++        <file>Glacier/icons/peers.svg</file>
++        <file>Glacier/icons/plugins.svg</file>
++        <file>Glacier/icons/preferences-advanced.svg</file>
++        <file>Glacier/icons/preferences-bittorrent.svg</file>
++        <file>Glacier/icons/preferences-desktop.svg</file>
++        <file>Glacier/icons/preferences-search.svg</file>
++        <file>Glacier/icons/preferences-webui.svg</file>
++        <file>Glacier/icons/prism-arrow.svg</file>
++        <file>Glacier/icons/prism-check.svg</file>
++        <file>Glacier/icons/prism-drive.svg</file>
++        <file>Glacier/icons/prism-inbox.svg</file>
++        <file>Glacier/icons/prism-palette.svg</file>
++        <file>Glacier/icons/prism-queue.svg</file>
++        <file>Glacier/icons/queued.svg</file>
++        <file>Glacier/icons/ratio.svg</file>
++        <file>Glacier/icons/set-location.svg</file>
++        <file>Glacier/icons/slow.svg</file>
++        <file>Glacier/icons/slow_off.svg</file>
++        <file>Glacier/icons/speedometer.svg</file>
++        <file>Glacier/icons/stalledDL.svg</file>
++        <file>Glacier/icons/stalledUP.svg</file>
++        <file>Glacier/icons/stopped.svg</file>
++        <file>Glacier/icons/tags.svg</file>
++        <file>Glacier/icons/torrent-creator.svg</file>
++        <file>Glacier/icons/torrent-magnet.svg</file>
++        <file>Glacier/icons/torrent-start.svg</file>
++        <file>Glacier/icons/torrent-stop.svg</file>
++        <file>Glacier/icons/trackerless.svg</file>
++        <file>Glacier/icons/trackers.svg</file>
++        <file>Glacier/icons/upload.svg</file>
++        <file>Glacier/icons/uploading.svg</file>
++        <file>Glacier/icons/view-categories.svg</file>
++        <file>Glacier/icons/view-refresh.svg</file>
++        <file>Glacier/icons/view-statistics.svg</file>
++        <file>Glacier/stylesheet.qss</file>
++        <file>Orbit/config.json</file>
++        <file>Orbit/icons/application-rss.svg</file>
++        <file>Orbit/icons/browser-cookies.svg</file>
++        <file>Orbit/icons/chart-line.svg</file>
++        <file>Orbit/icons/checked-completed.svg</file>
++        <file>Orbit/icons/checked.svg</file>
++        <file>Orbit/icons/configure.svg</file>
++        <file>Orbit/icons/directory.svg</file>
++        <file>Orbit/icons/download.svg</file>
++        <file>Orbit/icons/downloading.svg</file>
++        <file>Orbit/icons/edit-find.svg</file>
++        <file>Orbit/icons/edit-rename.svg</file>
++        <file>Orbit/icons/error.svg</file>
++        <file>Orbit/icons/filter-active.svg</file>
++        <file>Orbit/icons/filter-all.svg</file>
++        <file>Orbit/icons/filter-inactive.svg</file>
++        <file>Orbit/icons/filter-stalled.svg</file>
++        <file>Orbit/icons/folder-open.svg</file>
++        <file>Orbit/icons/folder-remote.svg</file>
++        <file>Orbit/icons/force-recheck.svg</file>
++        <file>Orbit/icons/go-bottom.svg</file>
++        <file>Orbit/icons/go-down.svg</file>
++        <file>Orbit/icons/go-top.svg</file>
++        <file>Orbit/icons/go-up.svg</file>
++        <file>Orbit/icons/help-about.svg</file>
++        <file>Orbit/icons/help-contents.svg</file>
++        <file>Orbit/icons/insert-link.svg</file>
++        <file>Orbit/icons/list-add.svg</file>
++        <file>Orbit/icons/list-remove.svg</file>
++        <file>Orbit/icons/network-connect.svg</file>
++        <file>Orbit/icons/network-server.svg</file>
++        <file>Orbit/icons/object-locked.svg</file>
++        <file>Orbit/icons/pause-session.svg</file>
++        <file>Orbit/icons/peers.svg</file>
++        <file>Orbit/icons/plugins.svg</file>
++        <file>Orbit/icons/preferences-advanced.svg</file>
++        <file>Orbit/icons/preferences-bittorrent.svg</file>
++        <file>Orbit/icons/preferences-desktop.svg</file>
++        <file>Orbit/icons/preferences-search.svg</file>
++        <file>Orbit/icons/preferences-webui.svg</file>
++        <file>Orbit/icons/prism-arrow.svg</file>
++        <file>Orbit/icons/prism-check.svg</file>
++        <file>Orbit/icons/prism-drive.svg</file>
++        <file>Orbit/icons/prism-inbox.svg</file>
++        <file>Orbit/icons/prism-palette.svg</file>
++        <file>Orbit/icons/prism-queue.svg</file>
++        <file>Orbit/icons/queued.svg</file>
++        <file>Orbit/icons/ratio.svg</file>
++        <file>Orbit/icons/set-location.svg</file>
++        <file>Orbit/icons/slow.svg</file>
++        <file>Orbit/icons/slow_off.svg</file>
++        <file>Orbit/icons/speedometer.svg</file>
++        <file>Orbit/icons/stalledDL.svg</file>
++        <file>Orbit/icons/stalledUP.svg</file>
++        <file>Orbit/icons/stopped.svg</file>
++        <file>Orbit/icons/tags.svg</file>
++        <file>Orbit/icons/torrent-creator.svg</file>
++        <file>Orbit/icons/torrent-magnet.svg</file>
++        <file>Orbit/icons/torrent-start.svg</file>
++        <file>Orbit/icons/torrent-stop.svg</file>
++        <file>Orbit/icons/trackerless.svg</file>
++        <file>Orbit/icons/trackers.svg</file>
++        <file>Orbit/icons/upload.svg</file>
++        <file>Orbit/icons/uploading.svg</file>
++        <file>Orbit/icons/view-categories.svg</file>
++        <file>Orbit/icons/view-refresh.svg</file>
++        <file>Orbit/icons/view-statistics.svg</file>
++        <file>Orbit/stylesheet.qss</file>
+         <file>Violet/config.json</file>
+         <file>Violet/icons/application-rss.svg</file>
+         <file>Violet/icons/browser-cookies.svg</file>
+diff --git a/src/gui/prismextras.cpp b/src/gui/prismextras.cpp
+index a248e0b..493573e 100644
+--- a/src/gui/prismextras.cpp
++++ b/src/gui/prismextras.cpp
+@@ -110,7 +110,7 @@ namespace
+                 if (!apply)
+                     return false;
+                 const auto hwnd = reinterpret_cast<HWND>(window->winId());
+-                const BOOL dark = TRUE;
++                const BOOL dark = Prism::light() ? FALSE : TRUE;
+                 const DWORD backdrop = DWMSBT_MAINWINDOW;
+                 const QColor tone = window->palette().color(QPalette::Highlight).darker(155);
+                 const COLORREF edge = RGB(tone.red(), tone.green(), tone.blue());
+@@ -118,7 +118,7 @@ namespace
+                 apply(hwnd, DWMWA_BORDER_COLOR, &edge, sizeof(edge));
+                 if (FAILED(apply(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(backdrop))))
+                 {
+-                    const COLORREF caption = RGB(12, 15, 26);
++                    const COLORREF caption = Prism::light() ? RGB(224, 240, 255) : RGB(12, 15, 26);
+                     apply(hwnd, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+                 }
+             }
+@@ -237,10 +237,13 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
+     QPainter p(this);
+     p.setRenderHint(QPainter::Antialiasing);
+     const QColor ink = palette().color(QPalette::Link);
+-    const QColor quiet(169, 175, 188);
+-    const QColor bright(234, 236, 241);
+-    p.fillRect(rect(), QColor(21, 24, 30));
+-    p.fillRect(0, 0, width(), 1, QColor(50, 54, 64));
++    const QColor quiet = light() ? QColor(60, 83, 116) : QColor(169, 175, 188);
++    const QColor bright = light() ? QColor(15, 44, 83) : QColor(234, 236, 241);
++    if (!spatial())
++    {
++        p.fillRect(rect(), QColor(21, 24, 30));
++        p.fillRect(0, 0, width(), 1, QColor(50, 54, 64));
++    }
+     if (m_name.isEmpty())
+     {
+         p.setPen(quiet);
+@@ -276,7 +279,7 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
+     for (int col = 0; col < columns; ++col)
+     {
+         const int x = split + field * col;
+-        p.fillRect(visual({x, mid - line, 1, line * 2}), QColor(54, 58, 67));
++        p.fillRect(visual({x, mid - line, 1, line * 2}), spatial() ? QColor(123, 163, 210, 95) : QColor(54, 58, 67));
+         const int gap = 18;
+         const int room = field - 2 * gap;
+         const int cap = std::min(room / 2, std::max(fontMetrics().horizontalAdvance(titles[2 * col]),
+@@ -285,7 +288,7 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
+         {
+             const int i = col * 2 + row;
+             const int y = mid - line + row * line;
+-            const QColor color = (i == 0) ? ink : ((i == 1) ? QColor(108, 215, 189) : bright);
++            const QColor color = (i == 0) ? ink : ((i == 1) ? (light() ? QColor(0, 108, 103) : QColor(108, 215, 189)) : bright);
+             label({x + gap, y, cap - 6, line}, titles[i], quiet);
+             label({x + gap + cap, y, room - cap, line}, m_values[i], color);
+         }
+@@ -533,12 +536,15 @@ namespace
+             p->setClipRect(opt.rect);
+             const bool selected = opt.state.testFlag(QStyle::State_Selected);
+             auto highlight = opt.palette.highlight().color();
+-            highlight.setAlpha(selected ? 84 : 33);
++            highlight.setAlpha(Prism::light() ? (selected ? 38 : 19) : (selected ? 84 : 33));
+             if (selected || opt.state.testFlag(QStyle::State_MouseOver))
+             {
+                 p->setPen(Qt::NoPen);
+                 p->setBrush(highlight);
+-                p->drawRect(opt.rect);
++                if (Prism::spatial())
++                    p->drawRoundedRect(opt.rect.adjusted(3, 1, -3, -1), 14, 14);
++                else
++                    p->drawRect(opt.rect);
+             }
+             const int mid = opt.rect.center().y();
+             const int start = opt.rect.left();
+@@ -548,13 +554,13 @@ namespace
+             QFont title = opt.font;
+             title.setWeight(QFont::DemiBold);
+             p->setFont(title);
+-            p->setPen(QColor(245, 247, 255));
++            p->setPen((Prism::light() ? QColor(16, 43, 85) : QColor(245, 247, 255)));
+             const int h = opt.fontMetrics.height() + 4;
+             p->drawText(logical({start + 52, mid - h, w, h}), Qt::AlignLeading | Qt::AlignVCenter,
+                 p->fontMetrics().elidedText(index.data().toString(), Qt::ElideMiddle, w));
+             const auto field = [&](int column) { return index.siblingAtColumn(column).data().toString(); };
+             p->setFont(opt.font);
+-            p->setPen(QColor(180, 194, 218));
++            p->setPen((Prism::light() ? QColor(67, 89, 122) : QColor(180, 194, 218)));
+             QStringList details {field(TransferListModel::TR_STATUS), field(TransferListModel::TR_SIZE),
+                 field(TransferListModel::TR_CATEGORY), field(TransferListModel::TR_TAGS)};
+             details.removeAll(QString());
+@@ -571,7 +577,7 @@ namespace
+             p->drawRoundedRect(logical({right, mid + 7, 72, 4}), 2, 2);
+             if (done > 0)
+             {
+-                p->setBrush(done >= 100 ? QColor(95, 231, 191) : opt.palette.link().color());
++                p->setBrush(done >= 100 ? (Prism::light() ? QColor(0, 121, 125) : QColor(95, 231, 191)) : opt.palette.link().color());
+                 p->drawRoundedRect(logical({right, mid + 7, std::max(1, qRound(done * 0.72)), 4}), 2, 2);
+             }
+             p->restore();
+diff --git a/src/gui/properties/piecesbar.cpp b/src/gui/properties/piecesbar.cpp
+index f24dc04..42537e0 100644
+--- a/src/gui/properties/piecesbar.cpp
++++ b/src/gui/properties/piecesbar.cpp
+@@ -34,6 +34,7 @@
+ #include <QDebug>
+ #include <QHelpEvent>
+ #include <QPainter>
++#include "gui/prism.h"
+ #include <QPainterPath>
+ #include <QToolTip>
+ 
+@@ -178,6 +179,13 @@ void PiecesBar::mouseMoveEvent(QMouseEvent *e)
+ void PiecesBar::paintEvent(QPaintEvent *)
+ {
+     QPainter painter(this);
++    QPainterPath border;
++    if (Prism::spatial())
++    {
++        painter.setRenderHint(QPainter::Antialiasing);
++        border.addRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
++        painter.setClipPath(border);
++    }
+     QRect imageRect(borderWidth, borderWidth, width() - 2 * borderWidth, height() - 2 * borderWidth);
+     if (m_image.isNull())
+     {
+@@ -200,9 +208,17 @@ void PiecesBar::paintEvent(QPaintEvent *)
+         painter.fillRect(targetHighlightRect, highlightedPieceColor());
+     }
+ 
+-    QPainterPath border;
+-    border.addRect(0, 0, width(), height());
+-    painter.setPen(borderColor());
++    if (Prism::spatial())
++    {
++        painter.setClipping(false);
++        painter.setBrush(Qt::NoBrush);
++        painter.setPen(QColor(94, 147, 201, 98));
++    }
++    else
++    {
++        border.addRect(0, 0, width(), height());
++        painter.setPen(borderColor());
++    }
+     painter.drawPath(border);
+ }
+ 
+diff --git a/src/gui/properties/propertieswidget.cpp b/src/gui/properties/propertieswidget.cpp
+index 04248a1..3a3db63 100644
+--- a/src/gui/properties/propertieswidget.cpp
++++ b/src/gui/properties/propertieswidget.cpp
+@@ -104,7 +104,7 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
+     connect(m_ui->filesList, &TorrentContentWidget::stateChanged, this, &PropertiesWidget::saveSettings);
+ 
+     // set bar height relative to screen dpi
+-    const int barHeight = 18;
++    const int barHeight = Prism::spatial() ? 12 : 18;
+ 
+     // Downloaded pieces progress bar
+     m_ui->tempProgressBarArea->setVisible(false);
+@@ -137,6 +137,12 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
+     m_tabBar->setContentsMargins(0, 5, 0, 5);
+     if (Prism::enabled())
+     {
++        if (Prism::spatial())
++        {
++            m_ui->verticalLayout->setContentsMargins(12, 5, 12, 10);
++            m_tabBar->setContentsMargins(4, 4, 4, 2);
++            m_ui->lineBelowBars->hide();
++        }
+         m_ui->verticalLayout->insertLayout(0, m_tabBar);
+         m_ui->scrollArea->setFrameShape(QFrame::NoFrame);
+         m_ui->verticalLayout_2->setContentsMargins(0, 3, 0, 3);
+@@ -192,7 +198,7 @@ void PropertiesWidget::showPiecesAvailability(bool show)
+     m_piecesAvailability->setVisible(show);
+     m_ui->labelAverageAvailabilityVal->setVisible(show);
+     if (show || !m_downloadedPieces->isVisible())
+-        m_ui->lineBelowBars->setVisible(show);
++        m_ui->lineBelowBars->setVisible(show && !Prism::spatial());
+ }
+ 
+ void PropertiesWidget::showPiecesDownloaded(bool show)
+@@ -201,14 +207,17 @@ void PropertiesWidget::showPiecesDownloaded(bool show)
+     m_downloadedPieces->setVisible(show);
+     m_ui->labelProgressVal->setVisible(show);
+     if (show || !m_piecesAvailability->isVisible())
+-        m_ui->lineBelowBars->setVisible(show);
++        m_ui->lineBelowBars->setVisible(show && !Prism::spatial());
+ }
+ 
+ void PropertiesWidget::setVisibility(const bool visible)
+ {
+     if (!visible && (m_state == VISIBLE))
+     {
+-        const int tabBarHeight = m_tabBar->geometry().height(); // take height before hiding
++        const auto margins = m_ui->verticalLayout->contentsMargins();
++        const int tabBarHeight = Prism::spatial()
++            ? m_tabBar->sizeHint().height() + margins.top() + margins.bottom()
++            : m_tabBar->geometry().height();
+         auto *hSplitter = static_cast<QSplitter *>(parentWidget());
+         m_ui->stackedProperties->setVisible(false);
+         m_slideSizes = hSplitter->sizes();
+@@ -231,6 +240,8 @@ void PropertiesWidget::setVisibility(const bool visible)
+             hSplitter->setHandleWidth(m_handleWidth);
+         hSplitter->handle(1)->setDisabled(false);
+         hSplitter->handle(1)->setVisible(true);
++        if (Prism::spatial())
++            setMaximumHeight(QWIDGETSIZE_MAX);
+         hSplitter->setSizes(m_slideSizes);
+         m_state = VISIBLE;
+         setMaximumSize(maximumSize().width(), QWIDGETSIZE_MAX);
+@@ -393,15 +404,19 @@ void PropertiesWidget::readSettings()
+     }
+     else if (Prism::enabled())
+     {
+-        m_slideSizes = {410, 265};
++        m_slideSizes = Prism::spatial() ? QList<int> {430, 212} : QList<int> {410, 265};
+         static_cast<QSplitter *>(parentWidget())->setSizes(m_slideSizes);
+     }
+     const int currentTab = pref->getPropCurTab();
+     const bool visible = pref->getPropVisible();
+     m_ui->filesList->header()->restoreState(pref->getPropFileListState());
++    // At startup the splitter may still have the geometry of a hidden window.
++    const auto restoredSizes = m_slideSizes;
+     m_tabBar->setCurrentIndex(currentTab);
+     if (!visible)
+         setVisibility(false);
++    if (Prism::spatial() && (m_state == REDUCED))
++        m_slideSizes = restoredSizes;
+ }
+ 
+ void PropertiesWidget::saveSettings()
+diff --git a/src/gui/transferlistdelegate.cpp b/src/gui/transferlistdelegate.cpp
+index 0c6a627..266f658 100644
+--- a/src/gui/transferlistdelegate.cpp
++++ b/src/gui/transferlistdelegate.cpp
+@@ -143,7 +143,7 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
+     if (Prism::enabled())
+     {
+         const bool compact = parent() && parent()->property("prismCompact").toBool();
+-        size.setHeight(std::max(size.height(), option.fontMetrics.height() + (compact ? 12 : 20)));
++        size.setHeight(std::max(size.height(), option.fontMetrics.height() + (compact ? 12 : (Prism::spatial() ? 25 : 20))));
+     }
+     return size;
+ }
+@@ -161,15 +161,15 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
+         case TorrentState::Uploading:
+         case TorrentState::ForcedUploading:
+         case TorrentState::StalledUploading:
+-            ink = QColor(95, 231, 191);
++            ink = Prism::light() ? QColor(0, 111, 105) : QColor(95, 231, 191);
+             break;
+         case TorrentState::Error:
+         case TorrentState::MissingFiles:
+-            ink = QColor(255, 134, 148);
++            ink = Prism::light() ? QColor(181, 27, 66) : QColor(255, 134, 148);
+             break;
+         case TorrentState::StoppedDownloading:
+         case TorrentState::Unknown:
+-            ink = QColor(195, 202, 225);
++            ink = Prism::light() ? QColor(55, 77, 105) : QColor(195, 202, 225);
+             break;
+         case TorrentState::CheckingDownloading:
+         case TorrentState::CheckingUploading:
+@@ -177,7 +177,7 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
+         case TorrentState::StalledDownloading:
+         case TorrentState::QueuedDownloading:
+         case TorrentState::QueuedUploading:
+-            ink = QColor(243, 190, 114);
++            ink = Prism::light() ? QColor(146, 74, 0) : QColor(243, 190, 114);
+             break;
+         default:
+             break;
+diff --git a/src/gui/uithememanager.cpp b/src/gui/uithememanager.cpp
+index 1bc0c7f..823efda 100644
+--- a/src/gui/uithememanager.cpp
++++ b/src/gui/uithememanager.cpp
+@@ -127,7 +127,7 @@ UIThemeManager::UIThemeManager()
+         m_themeSource = std::make_unique<FolderThemeSource>(Path(u":/prism/"_s + Prism::scheme()));
+         QApplication::setStyle(u"Fusion"_s);
+ #ifdef QBT_HAS_COLORSCHEME_OPTION
+-        QApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
++        QApplication::styleHints()->setColorScheme(Prism::light() ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
+ #endif
+     }
+ 

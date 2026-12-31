@@ -1,14 +1,20 @@
-# Prism 2.0 for qBittorrent
+# Prism 2.0 Beta 4 for qBittorrent
 
 **Windows x64 · Native Qt desktop · Independent beta**
 
 Prism gives qBittorrent a compact transfer view, searchable settings and a live speed history. The desktop changes build on [qBittorrent 5.3.2](https://github.com/qbittorrent/qBittorrent/tree/release-5.3.2). The original BitTorrent engine source is unchanged.
 
-![Violet desktop showing the transfer list and a partially complete local test file](Previews/Violet-selected.png)
+![Glacier desktop](Previews/Glacier-selected.png)
+
+[Orbit desktop](Previews/Orbit-selected.png) · [Multiple selections](Previews/Glacier-collection.png)
+
+[Beta 4 changes and validation](RELEASE.md)
 
 ## Try the Windows build
 
-Check [Releases](https://github.com/Sarthak857-blip/Prism-qBittorrent/releases) for Windows x64 beta packages. This repository contains the source and [build instructions](PRISM.md). The portable Windows preview is unsigned.
+This repository contains the [source and build instructions](PRISM.md). Check [Releases](https://github.com/Sarthak857-blip/Prism-qBittorrent/releases) for available Windows packages. The portable preview is unsigned.
+
+If you have the portable Windows ZIP, follow these steps.
 
 1. Exit qBittorrent and any other Prism instance fully.
 2. Extract the entire Windows ZIP to a new writable folder. Keep the included profile folder, DLLs and plugins together.
@@ -26,18 +32,18 @@ Check [Releases](https://github.com/Sarthak857-blip/Prism-qBittorrent/releases) 
 | Inspect technical fields | Choose **All details** in General |
 | Inspect speed over time | Open the chart button, select 1, 5 or 15 minutes and hover |
 | Find a setting | Open **Options**, press **Ctrl+F** and select a result |
-| Compact the sidebar | Click the **qb** badge |
+| Compact the sidebar | Click the **Prism** mark |
 | Turn off motion | Clear **View → Interface animations** |
 
 ## Choose your colour
 
-Violet is the default. Select **View → Appearance (next launch)** and restart using **File → Exit** to switch. Classic restores the standard interface. An external theme overrides this choice.
+Glacier is the default on a new profile. Orbit pairs the same layout with deep blue glass. Violet remains available. Select **View → Appearance (next launch)** and restart using **File → Exit** to switch. Classic restores the standard interface. An external theme overrides this choice.
 
 | Azure | Crimson |
 | --- | --- |
 | ![Azure transfer view](Previews/Azure-selected.png) | ![Crimson transfer view](Previews/Crimson-selected.png) |
 
-[Quick switcher](Previews/Violet-jump.png) · [Compact layout](Previews/Violet-rail.png) · [History](Previews/Violet-graph.png) · [Settings](Previews/Violet-options.png) · [Add torrent](Previews/add.png)
+[Quick switcher](Previews/Glacier-jump.png) · [Compact layout](Previews/Glacier-rail.png) · [History](Previews/Glacier-graph.png) · [Settings](Previews/Glacier-options.png) · [Add torrent](Previews/add.png)
 
 Screenshots show the native widgets rendered on Linux with synthetic files. Windows fonts and frame effects may differ.
 

@@ -8,8 +8,8 @@ Record Windows version, display resolution, display scaling and theme. Use a sep
 | Add stopped | The confirmation matches the checkbox and transfer stays stopped. |
 | Start, stop and resume | Live status, progress, speed and saved file agree. |
 | Exit fully and relaunch | The same transfer and progress return. |
-| Switch themes and restart | Violet, Azure, Crimson and Classic load as selected. |
-| Resize and scale | At 100%, 125% and 150%, text and controls remain usable. |
+| Switch themes and restart | Glacier, Orbit, Violet, Azure, Crimson and Classic load as selected. |
+| Resize and scale | At 100%, 125%, 150% and 200%, text and controls remain usable. |
 | Navigate | Ctrl+K selects a visible result. Esc leaves the selection unchanged. |
 | Inspect | General, All details, Trackers, Peers, Content and Speed remain accessible. |
 | Search preferences | Ctrl+F in Options finds proxy settings without changing them. |

@@ -1,23 +1,21 @@
-# Prism 2.0 beta 1
+# Prism 2.0 Beta 4
 
-**Base** qBittorrent 5.3.2 · **Platform** Windows x64 · **Package** unsigned portable ZIP
+This Windows x64 preview introduces two new appearances for the native desktop client. Glacier opens by default with a fresh profile. Orbit uses a deep blue background. Existing theme selections are preserved.
 
-This first beta brings the transfer overview and selected torrent details into a single workspace. Ctrl+K jumps to a visible transfer. The chart records up to 15 minutes of session speed in memory. Settings search highlights matching controls. Three colour schemes and Classic are available.
+## Desktop changes
 
-## Before testing
+- The sidebar, transfer table and inspector sit on separate curved glass surfaces. The background and highlights are painted in Qt. Prism does not capture or blur other windows.
+- Both palettes carry through to the toolbar, progress bars, selection states, filters, settings and add dialog.
+- The General panel leaves room for the transfer list at high scaling. Drag its divider to adjust the split.
 
-Extract to a separate writable folder. Keep the profile directory intact and use a separate download location. To roll back, exit Prism completely and reopen your previous application. See the [Windows guide](PRISM-WINDOWS.txt).
+To switch themes, open **View → Appearance (next launch)**. Choose a theme, use **File → Exit** and reopen the application.
+
+[Glacier](Previews/Glacier-selected.png) · [Orbit](Previews/Orbit-selected.png) · [Changes since Beta 3](Beta3-to-Beta4.patch)
 
 ## Verification
 
-One Windows user reported a successful launch and use. Linux offscreen checks covered all four appearances, seven local test transfers, file rechecks, profile restarts, compact navigation, settings search and transfer selection. Static checks found no missing named imports among the 49 bundled Windows binaries.
+The 2880 × 1800 screenshots show the running Linux Qt interface at 200% scale with seven local, synthetic transfers. The offscreen tests exercised search, selection, the inspector, preferences and the add dialog. Windows may render fonts and window borders differently.
 
-Broader Windows compatibility, sustained live transfers, tray behaviour, native frame effects and high-DPI layouts still need testing. New labels are in English. Some advanced settings are outside the search index.
+The Windows build is unsigned. Static checks found no missing imports between bundled binaries. Windows startup, shell integration, tray behavior and live transfers require a Windows test. Keep your working installation and profile separate.
 
-The [SHA-256 manifest](SHA256SUMS.txt) lists the original application and corresponding source archives. For example, run this in PowerShell from the download directory and compare the result with the manifest.
-
-```powershell
-Get-FileHash -Algorithm SHA256 .\Prism-2.0-Win64.zip
-```
-
-[Beta test checklist](TESTING.md) · [Source and build notes](PRISM.md)
+The cumulative patch applies to qBittorrent 5.3.2. Source under src outside the desktop GUI is unchanged.

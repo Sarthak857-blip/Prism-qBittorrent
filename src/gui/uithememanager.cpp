@@ -127,7 +127,7 @@ UIThemeManager::UIThemeManager()
         m_themeSource = std::make_unique<FolderThemeSource>(Path(u":/prism/"_s + Prism::scheme()));
         QApplication::setStyle(u"Fusion"_s);
 #ifdef QBT_HAS_COLORSCHEME_OPTION
-        QApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+        QApplication::styleHints()->setColorScheme(Prism::light() ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
 #endif
     }
 

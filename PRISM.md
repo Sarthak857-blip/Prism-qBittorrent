@@ -8,14 +8,14 @@ Prism uses C++ and Qt Widgets. The application changes are confined to src/gui. 
 
 ### Changes in version 2
 
-- The native toolbar groups priority actions and provides access to the built-in colour choices. The application title identifies Prism 2.0. On Windows, the app requests a dark native frame and the system main-window backdrop where available. Windows retains its snap, minimize and maximize controls. The glass highlights within the client area use Qt painting.
-- Click **qb** for an animated compact sidebar with shared selection. View → Interface animations disables the sidebar transition, selection highlight motion and progress interpolation. These transitions stop when idle.
+- The native toolbar groups priority actions and provides access to the built-in colour choices. The application title identifies Prism 2.0. On Windows, the app requests a native frame suited to the selected palette and the system main-window backdrop where available. Windows retains its snap, minimize and maximize controls. The glass highlights within the client area use Qt painting.
+- Click the **Prism** mark for an animated compact sidebar with shared selection. View → Interface animations disables the sidebar transition, selection highlight motion and progress interpolation. These transitions stop when idle.
 - The chart button in the transfer overview expands the upload and download history. Choose a 1, 5 or 15 minute window and move the pointer over the graph for sample values. Data is kept only in memory, capped to 15 minutes, and begins at launch.
 - **Ctrl+K** searches the current filtered list through a proxy over the transfer model. Selecting a result navigates without opening files or changing the filters. **Ctrl+F** continues to filter the main transfer table.
 - Transfer rows include coloured status labels and fractional progress. In General, a new summary shows progress, size, rates, connections, ratio and destination, with fewer summary columns on narrow windows. **All details** reveals the original statistics and metadata. Existing tabs, content control and shortcuts remain.
 - Settings adds a navigation sidebar and a Ctrl+F search across page names, labelled checkboxes, groups and simple field captions. Selecting a match opens its page and briefly highlights the target. Dynamically generated table entries and some nested controls are outside this index.
 - Add torrent shows the name and the current start mode at the top, with a matching confirmation button. All settings and actions are applied by qBittorrent.
-- The new text is in English. Existing upstream translation resources are unchanged. Violet, Azure, Crimson and Classic are available in View → Appearance (next launch). Use File → Exit and restart to apply. External custom themes take precedence.
+- The new text is in English. Existing upstream translation resources are unchanged. Glacier, Orbit, Violet, Azure, Crimson and Classic are available in View → Appearance (next launch). Use File → Exit and restart to apply. External custom themes take precedence.
 
 ## First run
 
@@ -23,14 +23,14 @@ Extract the entire Windows archive to a new writable directory, leave the profil
 
 ## Build from the source tree
 
-Review INSTALL, CMakeLists.txt and .github/workflows/ci_windows.yaml for the upstream build dependencies. For example, use a matching x64 toolchain, Qt 6 with Widgets, private Core headers, SVG and translation tools, Boost, OpenSSL, zlib, libtorrent-rasterbar and CMake with Ninja. Set up the compiler and package search paths before configuring.
+Review INSTALL and CMakeLists.txt for the upstream build dependencies. For example, use a matching x64 toolchain, Qt 6 with Widgets, private Core headers, SVG and translation tools, Boost, OpenSSL, zlib, libtorrent-rasterbar and CMake with Ninja. Set up the compiler and package search paths before configuring.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-The source already contains all generated assets. If you want to regenerate them, install Node.js, Python 3 and Qt 6 rcc, place rcc on PATH, then run `npm ci` and `python theme.py` here. The extra .qbtheme outputs contain only the palette, icons and style sheet. To use all desktop features, build the application with the embedded resources.
+The built-in palettes, icons and stylesheets live under src/gui/prism. Edit each theme in that directory. To regenerate the icon set and optional standalone .qbtheme packages, install Node.js, Python 3 and Qt 6 rcc, place rcc on PATH, then run `npm ci` and `python theme.py`. This preserves the native stylesheets, palettes and the hand-tinted Glacier and Orbit icons. Build the application to use all desktop features.
 
 Prism.patch is provided separately for review against the unmodified release-5.3.2 tree. In a clean copy of that release, run `git apply --check /path/to/Prism.patch` and then `git apply /path/to/Prism.patch`. Skip this step in the included source, which already has the changes. The upstream project asks human contributors to review, take responsibility for and submit their own changes. This preview has not been submitted or approved.
 

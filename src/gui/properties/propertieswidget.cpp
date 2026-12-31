@@ -104,7 +104,7 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     connect(m_ui->filesList, &TorrentContentWidget::stateChanged, this, &PropertiesWidget::saveSettings);
 
     // set bar height relative to screen dpi
-    const int barHeight = 18;
+    const int barHeight = Prism::spatial() ? 12 : 18;
 
     // Downloaded pieces progress bar
     m_ui->tempProgressBarArea->setVisible(false);
@@ -137,6 +137,12 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     m_tabBar->setContentsMargins(0, 5, 0, 5);
     if (Prism::enabled())
     {
+        if (Prism::spatial())
+        {
+            m_ui->verticalLayout->setContentsMargins(12, 5, 12, 10);
+            m_tabBar->setContentsMargins(4, 4, 4, 2);
+            m_ui->lineBelowBars->hide();
+        }
         m_ui->verticalLayout->insertLayout(0, m_tabBar);
         m_ui->scrollArea->setFrameShape(QFrame::NoFrame);
         m_ui->verticalLayout_2->setContentsMargins(0, 3, 0, 3);
@@ -192,7 +198,7 @@ void PropertiesWidget::showPiecesAvailability(bool show)
     m_piecesAvailability->setVisible(show);
     m_ui->labelAverageAvailabilityVal->setVisible(show);
     if (show || !m_downloadedPieces->isVisible())
-        m_ui->lineBelowBars->setVisible(show);
+        m_ui->lineBelowBars->setVisible(show && !Prism::spatial());
 }
 
 void PropertiesWidget::showPiecesDownloaded(bool show)
@@ -201,14 +207,17 @@ void PropertiesWidget::showPiecesDownloaded(bool show)
     m_downloadedPieces->setVisible(show);
     m_ui->labelProgressVal->setVisible(show);
     if (show || !m_piecesAvailability->isVisible())
-        m_ui->lineBelowBars->setVisible(show);
+        m_ui->lineBelowBars->setVisible(show && !Prism::spatial());
 }
 
 void PropertiesWidget::setVisibility(const bool visible)
 {
     if (!visible && (m_state == VISIBLE))
     {
-        const int tabBarHeight = m_tabBar->geometry().height(); // take height before hiding
+        const auto margins = m_ui->verticalLayout->contentsMargins();
+        const int tabBarHeight = Prism::spatial()
+            ? m_tabBar->sizeHint().height() + margins.top() + margins.bottom()
+            : m_tabBar->geometry().height();
         auto *hSplitter = static_cast<QSplitter *>(parentWidget());
         m_ui->stackedProperties->setVisible(false);
         m_slideSizes = hSplitter->sizes();
@@ -231,6 +240,8 @@ void PropertiesWidget::setVisibility(const bool visible)
             hSplitter->setHandleWidth(m_handleWidth);
         hSplitter->handle(1)->setDisabled(false);
         hSplitter->handle(1)->setVisible(true);
+        if (Prism::spatial())
+            setMaximumHeight(QWIDGETSIZE_MAX);
         hSplitter->setSizes(m_slideSizes);
         m_state = VISIBLE;
         setMaximumSize(maximumSize().width(), QWIDGETSIZE_MAX);
@@ -393,15 +404,19 @@ void PropertiesWidget::readSettings()
     }
     else if (Prism::enabled())
     {
-        m_slideSizes = {410, 265};
+        m_slideSizes = Prism::spatial() ? QList<int> {430, 212} : QList<int> {410, 265};
         static_cast<QSplitter *>(parentWidget())->setSizes(m_slideSizes);
     }
     const int currentTab = pref->getPropCurTab();
     const bool visible = pref->getPropVisible();
     m_ui->filesList->header()->restoreState(pref->getPropFileListState());
+    // At startup the splitter may still have the geometry of a hidden window.
+    const auto restoredSizes = m_slideSizes;
     m_tabBar->setCurrentIndex(currentTab);
     if (!visible)
         setVisibility(false);
+    if (Prism::spatial() && (m_state == REDUCED))
+        m_slideSizes = restoredSizes;
 }
 
 void PropertiesWidget::saveSettings()

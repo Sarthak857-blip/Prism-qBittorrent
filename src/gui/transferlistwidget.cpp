@@ -161,14 +161,15 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
         {
             const int unit = fontMetrics().horizontalAdvance(u'0');
             setColumnWidth(TransferListModel::TR_QUEUE_POSITION, 5 * unit);
-            setColumnWidth(TransferListModel::TR_NAME, 39 * unit);
+            setColumnWidth(TransferListModel::TR_NAME, 35 * unit);
             setColumnWidth(TransferListModel::TR_SIZE, 12 * unit);
-            setColumnWidth(TransferListModel::TR_STATUS, 18 * unit);
-            setColumnWidth(TransferListModel::TR_PROGRESS, 18 * unit);
+            setColumnWidth(TransferListModel::TR_STATUS, 16 * unit);
+            setColumnWidth(TransferListModel::TR_PROGRESS, 17 * unit);
             setColumnWidth(TransferListModel::TR_PEERS, 9 * unit);
             setColumnWidth(TransferListModel::TR_SEEDS, 9 * unit);
-            setColumnWidth(TransferListModel::TR_DLSPEED, 15 * unit);
-            setColumnWidth(TransferListModel::TR_UPSPEED, 15 * unit);
+            setColumnWidth(TransferListModel::TR_DLSPEED, 13 * unit);
+            setColumnWidth(TransferListModel::TR_UPSPEED, 13 * unit);
+            setColumnWidth(TransferListModel::TR_ETA, 10 * unit);
         }
         setColumnHidden(TransferListModel::TR_CREATE_DATE, true);
         setColumnHidden(TransferListModel::TR_ADD_DATE, true);

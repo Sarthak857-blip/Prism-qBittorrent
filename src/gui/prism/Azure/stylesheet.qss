@@ -1,152 +1,156 @@
 /* Prism desktop • Qt 6 */
 QMainWindow, QDialog, QWizard, QMessageBox, QDockWidget {
-    background: #080a13;
+    background: #131519;
 }
 QMainWindow#MainWindow > QWidget#centralWidget {
-    background: qradialgradient(cx:0.15, cy:0.4, radius:0.84, fx:0.15, fy:0.4,
-        stop:0 #1b365e, stop:0.42 #111427, stop:1 #0b101c);
-    border: 1px solid #292f47; border-radius: 16px;
+    background:#101216; border:none;
 }
-QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #3e8aff; padding: 5px; }
-QMenuBar { background: #080a13; color: #cbd0e3; padding: 3px 6px; }
+QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #357cc4; padding: 5px; }
+QMenuBar { background: #131519; color: #cbd0e3; padding: 3px 6px; }
 QMenuBar::item { padding: 4px 9px; border-radius: 5px; }
 QMenuBar::item:selected, QMenuBar::item:pressed { color: white; background: #1b365e; }
-QMenu { background: #171b2c; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
+QMenu { background: #1c1f26; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
 QMenu::item { padding: 6px 26px; border-radius: 5px; }
-QMenu::item:selected { color: white; background: #185bc6; }
+QMenu::item:selected { color: white; background: #2868ad; }
 QMenu::item:disabled { color: #858ca3; }
 QMenu::separator { height: 1px; margin: 5px 7px; background: #33394d; }
-QToolBar { spacing: 5px; padding: 5px 12px 10px; border: none; background: #080a13; }
+QToolBar { spacing: 3px; padding: 4px 12px 7px; border:none; border-bottom:1px solid #2a2d34; background: #131519; }
 QToolBar QFrame { color: #31374a; }
-QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius: 7px; background: transparent; }
+QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius:4px; background: transparent; }
 QToolButton:hover, QStatusBar QPushButton:hover { border: 1px solid #3c455f; background: #20273a; }
-QToolButton:pressed, QToolButton:checked { background: #1b365e; border: 1px solid #3e8aff; }
-QToolButton#prismAdd { background: qlineargradient(x1:0,y1:0,x2:0.8,y2:1,stop:0 #3e8aff,stop:1 #185bc6); color:white; padding:7px 14px; font-weight:600; border:1px solid #91caff; }
-QToolButton#prismAdd:hover { background: #3e8aff; }
-QPushButton { background: #252c40; border:1px solid #404862; padding: 5px 11px; border-radius: 7px; }
-QPushButton:default, QPushButton:checked { background:#185bc6; border:1px solid #3e8aff; color:white; }
-QPushButton:hover { background:#343b55; border:1px solid #3e8aff; }
+QToolButton:pressed, QToolButton:checked { background: #1b365e; border: 1px solid #357cc4; }
+QToolButton#prismAdd { background:#2868ad; color:white; padding:6px 11px; font-weight:600; border:1px solid #357cc4; border-radius:5px; }
+QToolButton#prismAdd:hover { background:#357cc4; }
+QToolButton#prismAdd:pressed { background:#203b5b; }
+QPushButton { background: #272a32; border:1px solid #3d414b; padding: 5px 11px; border-radius:4px; }
+QPushButton:default, QPushButton:checked { background:#2868ad; border:1px solid #357cc4; color:white; }
+QPushButton:hover { background:#343b55; border:1px solid #357cc4; }
 QPushButton:pressed { background:#1b365e; }
 QPushButton:disabled, QToolButton:disabled { color: #777e96; }
 QPushButton:flat { background:transparent; border:none; padding:2px; }
 QAbstractButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus, QTextEdit:focus { border:1px solid #91caff; }
 QComboBox, QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit {
-    background: #101626; border:1px solid #363f57; border-radius:7px;
-    padding:4px 6px; selection-background-color: #185bc6; selection-color:white;
+    background: #14161c; border:1px solid #353942; border-radius:4px;
+    padding:4px 6px; selection-background-color: #2868ad; selection-color:white;
 }
 QComboBox { padding-right: 17px; }
 QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit { border:none; padding:0px; }
-QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #185bc6; }
+QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #2868ad; }
 QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { background:#161a27; color:#8991a8; }
 QGroupBox {
-    border:1px solid #30374b; border-radius:10px; margin-top: 0.8em;
+    border:1px solid #31353c; border-radius:4px; margin-top: 0.8em;
     padding: 0.65em 5px 5px;
 }
 QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding:0px 5px; color: #91caff; }
-QTabWidget::pane { border:1px solid #2d3549; border-radius:10px; background:#111627; }
-QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#b2bdd6; background:transparent; border:1px solid transparent; border-radius:7px; }
+QTabWidget::pane { border:none; border-radius:0; background:#15181e; }
+QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#aeb4bd; background:transparent; border:1px solid transparent; border-radius:4px; }
 QTabBar::tab:hover { color:#f5f6ff; background:#232a3f; }
-QTabBar::tab:selected { color:#ffffff; background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1b365e,stop:1 #20273a); border:1px solid #3e8aff; }
-QAbstractItemView { color:#e1e6f8; background:#0d1321; alternate-background-color:#101626; border:1px solid #2a3147; border-radius:9px; outline:0; selection-background-color:#1b365e; selection-color:white; gridline-color:#242c41; }
+QTabBar::tab:selected { color:#ffffff; border:0px; border-bottom:2px solid #89c4ff; border-radius:0; }
+QAbstractItemView { color:#e0e2e8; background:#121419; alternate-background-color:#14161c; border:1px solid #32363f; border-radius:4px; outline:0; selection-background-color:#1b365e; selection-color:white; gridline-color:#26292f; }
 QTreeView::item, QListView::item { padding:3px 0px; }
-QTreeView::item:hover, QListView::item:hover { background:#21283c; }
+QTreeView::item:hover, QListView::item:hover { background:#22252d; }
 QTreeView::item:selected, QListView::item:selected { background:#1b365e; color:#fff; }
 QAbstractItemView::item:focus { border:1px solid #91caff; }
-QHeaderView { background:#121828; color:#b8c2dc; border:none; }
-QHeaderView::section { background:#121828; color:#bcc6df; padding:9px 4px; border:none; border-bottom:1px solid #303950; border-right:1px solid #1e2639; }
+QHeaderView { background:#1a1d23; color:#adb3bf; border:none; }
+QHeaderView::section { background:#1a1d23; color:#adb3bf; padding:7px 5px; border:none; border-bottom:1px solid #30333b; border-right:1px solid #292c32; }
 QHeaderView::section:hover { background:#232b44; color:white; }
 QSplitter::handle { background:transparent; }
 QSplitter::handle:horizontal { width:6px; }
 QSplitter::handle:vertical { height:6px; }
-QSplitter::handle:hover { background:#3e8aff; }
-TransferListFiltersWidget { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #101626,stop:0.78 #101627,stop:0.975 #122443,stop:1 #1b365e); border:1px solid #323a55; border-radius:12px; }
+QSplitter::handle:hover { background:#357cc4; }
+TransferListFiltersWidget { background:qlineargradient(x1:0,y1:0,x2:0.22,y2:1,stop:0 #1c1f26,stop:0.44 #16191f,stop:1 #14161b); border:none; }
 TransferListFiltersWidget QScrollArea, TransferListFiltersWidget QScrollArea QWidget { background:transparent; border:none; }
 TransferListFiltersWidget QAbstractItemView { background:transparent; alternate-background-color:transparent; border:none; }
-TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:6px; border:1px solid transparent; }
+TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:4px; border:1px solid transparent; }
 TransferListFiltersWidget QAbstractItemView::item:hover { background:#222b41; }
-TransferListFiltersWidget QAbstractItemView::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #185bc6,stop:1 #122443); border:1px solid #3e8aff; color:#fff; }
-TransferListFiltersWidget QCheckBox { color:#a6afc6; padding:4px 0px 2px; }
-TransferListWidget { border:1px solid #2a334b; background: qradialgradient(cx:0,cy:0.36, radius:0.92,fx:0,fy:0.36, stop:0 #1b365e,stop:0.13 #122443,stop:0.47 #101422,stop:1 #0b101b); }
-TransferListWidget::item { padding:6px 2px; border-bottom:1px solid rgba(99,113,147,34); }
-QStatusBar { background:#080a13; color:#c0c8e1; padding:2px 5px; }
+TransferListFiltersWidget QAbstractItemView::item:selected { background:#192d44; border:1px solid transparent; color:#fff; }
+TransferListFiltersWidget QCheckBox { color:#9c9fa9; padding:6px 0px 3px; font-weight:500; }
+TransferListWidget { border:none; background:#101216; alternate-background-color:#111318; border-radius:0; }
+TransferListWidget::item { padding:4px 3px; border-bottom:1px solid rgba(176,181,194,19); }
+QStatusBar { border-top:1px solid #2a2d34; background:#131519; color:#c0c8e1; padding:2px 5px; }
 QStatusBar::item { border:none; }
 QProgressBar { color:white; background:#1d2437; border:none; border-radius:5px; text-align:center; }
-QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #185bc6,stop:1 #3e8aff); border-radius:4px; }
+QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2868ad,stop:1 #357cc4); border-radius:4px; }
 QScrollBar:vertical { width:8px; margin:0; background:transparent; }
 QScrollBar:horizontal { height:8px; margin:0; background:transparent; }
-QScrollBar::handle { border-radius:4px; background:#343c56; min-height:25px; min-width:25px; }
-QScrollBar::handle:hover { background:#3e8aff; }
+QScrollBar::handle { border-radius:4px; background:#3a3d46; min-height:25px; min-width:25px; }
+QScrollBar::handle:hover { background:#357cc4; }
 QScrollBar::add-line,QScrollBar::sub-line { width:0;height:0; }
 QScrollBar::add-page,QScrollBar::sub-page { background:transparent; }
 QWidget#prismBrand { background:transparent; }
 TransferListFiltersWidget QScrollBar:vertical { width:6px; background: transparent; }
-TransferListFiltersWidget QScrollBar::handle:vertical { background:#353c56; border-radius:3px; }
-TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#3e8aff; }
-QLineEdit { color:#e6eafb; placeholder-text-color: #9eaac3; }
+TransferListFiltersWidget QScrollBar::handle:vertical { background:#373a42; border-radius:3px; }
+TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#357cc4; }
+QLineEdit { color:#e8eaf0; placeholder-text-color: #9eaac3; }
 QCheckBox::indicator, QGroupBox::indicator { width: 13px; height:13px; border:1px solid #576582; background:#171d2c; border-radius:4px; }
-QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#185bc6; border-color:#3e8aff; image: url(:/prism/Azure/icons/prism-check.svg); }
+QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#2868ad; border-color:#357cc4; image: url(:/prism/Azure/icons/prism-check.svg); }
 QCheckBox::indicator:disabled { border-color: #333c52; }
-QCheckBox::indicator:indeterminate { background: #3e8aff; }
+QCheckBox::indicator:indeterminate { background: #357cc4; }
 
 QToolBar QLabel { color: #b2bed9; }
-QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#161d2f; }
+QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#14161b; }
 QToolBar QComboBox { padding-top:6px; padding-bottom:6px; }
 QToolBar QComboBox:disabled { color:#aeb9d6; }
-TransferListFiltersWidget QTreeView::item:selected { background: #122443; border-color:#38405a; }
-TransferListFiltersWidget QScrollArea QListView::item:selected { background: #122443; border-color:#38405a; }
+TransferListFiltersWidget QTreeView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
+TransferListFiltersWidget QScrollArea QListView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
 QMenuBar::item:disabled { color:#868da2; }
 
 /* Prism 2 • command bar and navigation */
-QToolBar QToolButton { background:#111624; padding:6px; border:1px solid #252b3d; border-radius:9px; }
-QToolBar QToolButton:hover { border-color:#3e8aff; background:#122443; }
-QToolBar QToolButton:pressed { background:#1b365e; }
+QToolBar QToolButton { background:transparent; padding:5px; border:1px solid transparent; border-radius:4px; }
+QToolBar QToolButton:hover { background:#2b2e36; }
+QToolBar QToolButton:pressed, QToolBar QToolButton:checked { background:#203b5b; }
+QToolBar QToolButton:focus { border:1px solid #89c4ff; }
 QToolBar QToolButton::menu-indicator { image:none; }
 QToolBar QToolButton#qt_toolbar_ext_button { border:none; background:transparent; }
-QToolBar QLineEdit { padding:7px 8px; background:#101523; border-color:#2a344b; border-radius:9px; }
-QToolBar QComboBox { padding:7px 20px 7px 9px; border-radius:9px; background:#101523; }
+QToolBar QLineEdit { padding:6px 8px; background:#101216; border-color:#343740; border-radius:4px; }
+QToolBar QComboBox { padding:6px 20px 6px 9px; border-radius:4px; background:#101216; }
 QToolBar QComboBox::drop-down { width:20px; border:none; }
 QToolBar QComboBox::down-arrow { image:url(:/prism/Azure/icons/prism-arrow.svg); width:13px; height:13px; }
 QToolBar QFrame {color:#2c3347;}
-QToolButton#prismGraphToggle { border-radius:9px; background:rgba(20,28,46,140); padding:7px; border:1px solid rgba(204,216,255,52); }
-QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#1b365e; border-color:#91caff; }
-TransferListWidget::item:selected { background:rgba(150,148,239,28); border-bottom:1px solid rgba(197,196,255,52); color:#fff; }
-TransferListWidget::item:hover { background:rgba(175,194,255,20); }
-TransferListWidget::item:selected:hover { background:rgba(162,172,255,46); }
-TransferListWidget::item:focus { border:none; border-bottom:1px solid #91caff; }
+QToolButton#prismGraphToggle { border-radius:4px; background:transparent; padding:6px; border:1px solid transparent; }
+QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#203b5b; }
+QToolButton#prismGraphToggle:focus { border-color:#89c4ff; }
+TransferListWidget::item:selected { background:#192d44; color:#fff; border-bottom:1px solid rgba(204,211,225,22); }
+TransferListWidget::item:hover { background:#1c1f26; }
+TransferListWidget::item:selected:hover { background:#203b5b; }
+TransferListWidget::item:focus { border:none; border-bottom:1px solid #89c4ff; }
 QWidget#PropertiesWidget, QWidget#pageGeneral, QWidget#scrollAreaWidgetContents, QScrollArea#scrollArea, QWidget#groupBar { background:transparent; }
-QPushButton#prismTab { padding:8px 11px; color:#a9b4cf; background:transparent; border:1px solid transparent; border-radius:8px; }
-QPushButton#prismTab:hover { background:#1c2438; color:white; }
-QPushButton#prismTab:pressed, QPushButton#prismTab:focus { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1b365e,stop:1 #122443); color:white; border:1px solid #3e8aff; }
-QPushButton#prismDetails { color:#91caff; background:#122443; padding:6px 12px; border:1px solid #1b365e; }
-QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#1b365e; border-color:#3e8aff; color:white; }
+QPushButton#prismTab { padding:7px 10px; color:#aeb2bd; background:transparent; border:none; border-bottom:2px solid transparent; border-radius:0; }
+QPushButton#prismTab:hover { background:#1e2128; color:white; }
+QPushButton#prismTab:pressed, QPushButton#prismTab:focus, QPushButton#prismTab:checked { color:white; border-bottom:2px solid #89c4ff; }
+QPushButton#prismDetails { color:#89c4ff; background:transparent; padding:5px 10px; border:1px solid transparent; }
+QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#192d44; color:white; }
+QPushButton#prismDetails:focus { border-color:#89c4ff; }
 QLabel#labelProgressVal, QLabel#labelAverageAvailabilityVal {font-weight:600; color:#91caff;}
 QWidget#groupBar QLabel { color:#b9c5e0; }
-QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#111725; padding:12px 12px 9px; border-radius:13px; }
+QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#16191e; padding:12px 12px 9px; border-radius:4px; }
 QGroupBox#groupTransferBox QLabel, QGroupBox#groupInfosBox QLabel { color:#a5b1ce; }
 QGroupBox#groupTransferBox QLabel[openExternalLinks="false"], QLabel#labelInfohash1Val, QLabel#labelInfohash2Val, QLabel#labelSavePathVal { color:#e2e9fa; }
-QWidget#prismHeader { border:1px solid #37415a; border-radius:12px; background:qlineargradient(x1:0,y1:0,x2:1,y2:0.25,stop:0 #1b365e,stop:0.62 #161d31,stop:1 #1b293e); }
-QLabel#prismTitle { color:#f3f5ff; font-size:17px; font-weight:600; background:transparent; }
-QLabel#prismMode { color:#e3ecff; border:1px solid #495676; padding:5px 12px; border-radius:8px; background:#1b2339; }
-QLineEdit#prismFindSetting { padding:7px 9px; border-radius:9px; background:#0f1525; }
-QLineEdit#prismFindSetting:focus { border-color:#91caff; }
-QListWidget#tabSelection { padding:6px; border:1px solid #2c344a; border-radius:11px; background:qlineargradient(x1:0,y1:0,x2:0.15,y2:1,stop:0 #151c31,stop:1 #0f1423); }
-QListWidget#tabSelection::item { padding:6px 10px; color:#c6cee3; border-radius:8px; border:1px solid transparent; }
-QListWidget#tabSelection::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1b365e,stop:1 #122443); border:1px solid #3e8aff; color:white; }
-QListWidget#tabSelection::item:hover:!selected { background:#202740; }
-QDialog QGroupBox { background:#111727; border:1px solid #2c344c; padding:0.7em 8px 7px; margin-top:1em; }
-QDialog QGroupBox::title { font-weight:600; color:#91caff; }
+QWidget#prismHeader { border:none; border-bottom:1px solid #353941; background:#171a20; }
+QLabel#prismTitle { color:#f2f3f7; font-size:16px; font-weight:600; background:transparent; }
+QLabel#prismMode { color:#89c4ff; padding:4px 10px; background:transparent; }
+QLineEdit#prismFindSetting { padding:7px 9px; border-radius:4px; background:#111318; }
+QLineEdit#prismFindSetting:focus { border-color:#89c4ff; }
+QListWidget#tabSelection { padding:4px; border:none; background:#191c22; }
+QListWidget#tabSelection::item { padding:6px 10px; color:#c7c9cf; border-radius:4px; border:1px solid transparent; }
+QListWidget#tabSelection::item:selected { background:#203b5b; color:white; }
+QListWidget#tabSelection::item:hover:!selected { background:#252830; }
+QDialog QGroupBox { background:transparent; border:none; border-top:1px solid #353840; border-radius:0; padding:0.8em 8px 7px; margin-top:1em; }
+QDialog QGroupBox::title { font-weight:600; color:#ebedf3; }
 QDialog QDialogButtonBox QPushButton { padding:7px 14px; }
-QDialog QDialogButtonBox QPushButton:default { background:#185bc6; border-color:#3e8aff; color:white; }
-QDialog QDialogButtonBox QPushButton:default:hover { background:#3e8aff; }
+QDialog QDialogButtonBox QPushButton:default { background:#2868ad; border-color:#357cc4; color:white; }
+QDialog QDialogButtonBox QPushButton:default:hover { background:#357cc4; }
 QWidget[prismMatch="true"] { background:#1b365e; color:white; border-radius:4px; }
-QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#3e8aff; }
+QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#357cc4; }
 QLabel#prismIncoming { color:#c9d1e6; }
 QDialog QComboBox::drop-down { width:20px; border:none; }
 QDialog QComboBox::down-arrow { image:url(:/prism/Azure/icons/prism-arrow.svg); width:13px; height:13px; }
 QDialog QGroupBox:disabled { color:#788398; border-color:#222a41; }
 QDialog QCheckBox:disabled { color:#868ea8; }
-QWidget#groupBar { background:#0f1524; border-radius:9px; }
-QDialog#prismJump { background:qradialgradient(cx:0,cy:0,radius:1,fx:0,fy:0,stop:0 #1b365e,stop:0.65 #101525,stop:1 #0b101c); }
-QDialog#prismJump QListView { border:1px solid #303951; background:#101522; border-radius:12px; }
-QLineEdit#prismJumpSearch { font-size:16px; border-radius:11px; padding:11px; background:#121829; border:1px solid #3e8aff; }
-QLabel#prismHint { color:#acb8d1; padding:3px; }
+QWidget#groupBar { background:#15181e; border-radius:0; }
+QDialog#prismJump { background:#171a20; }
+QDialog#prismJump QListView { border:none; border-top:1px solid #333741; background:#14161b; border-radius:0; }
+QLineEdit#prismJumpSearch { font-size:15px; border-radius:4px; padding:10px; background:#111318; border:1px solid #40444f; }
+QLineEdit#prismJumpSearch:focus { border-color:#89c4ff; }
+QDialog#prismJump QToolButton:checked { color:#89c4ff; background:transparent; border:none; border-bottom:2px solid #89c4ff; border-radius:0; }
+QLabel#prismHint { color:#aaafba; padding:3px; }

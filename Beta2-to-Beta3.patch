@@ -1,0 +1,1438 @@
+diff --git a/src/gui/mainwindow.cpp b/src/gui/mainwindow.cpp
+index a72314f..392470a 100644
+--- a/src/gui/mainwindow.cpp
++++ b/src/gui/mainwindow.cpp
+@@ -562,8 +562,8 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
+     Prism::installMenu(m_ui->menuView);
+     if (Prism::enabled())
+     {
+-        m_ui->centralWidgetLayout->setContentsMargins(9, 8, 9, 8);
+-        m_ui->toolBar->setIconSize(QSize(20, 20));
++        m_ui->centralWidgetLayout->setContentsMargins(0, 0, 0, 0);
++        m_ui->toolBar->setIconSize(QSize(18, 18));
+         Prism::styleAddButton(m_ui->toolBar, m_ui->actionOpen);
+         Prism::setupTools(m_ui->toolBar, m_ui->menuView, m_ui->actionOptions, m_ui->actionLock);
+         auto *compact = m_ui->menuView->addAction(tr("Compact transfer rows"));
+@@ -653,7 +653,7 @@ void MainWindow::setTitleSuffix(const QString &suffix)
+     const auto emDash = QChar(0x2014);
+     const QString separator = u' ' + emDash + u' ';
+     m_windowTitle = QStringLiteral("qBittorrent " QBT_VERSION)
+-        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 2"_s : QString())
++        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 3"_s : QString())
+         + (!suffix.isEmpty() ? (separator + suffix) : QString());
+ 
+     refreshWindowTitle();
+diff --git a/src/gui/prism.cpp b/src/gui/prism.cpp
+index 79a7bb3..545cbc3 100644
+--- a/src/gui/prism.cpp
++++ b/src/gui/prism.cpp
+@@ -79,9 +79,9 @@ namespace
+             seam.setColorAt(0.33, alpha(light, 250));
+             seam.setColorAt(0.49, alpha(light, 110));
+             seam.setColorAt(0.90, alpha(light, 0));
+-            p.setOpacity(underMouse() ? 1.0 : 0.90);
++            p.setOpacity(underMouse() ? 1.0 : 0.48);
+             p.fillRect(width()/2 - 1, 0, 2, height(), seam);
+-            p.setOpacity(0.23);
++            p.setOpacity(0.07);
+             p.fillRect(rect(), seam);
+         }
+     };
+@@ -121,7 +121,7 @@ namespace
+ 
+         QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+         {
+-            return {QStyledItemDelegate::sizeHint(option, index).width(), option.fontMetrics.height() + 18};
++            return {QStyledItemDelegate::sizeHint(option, index).width(), option.fontMetrics.height() + 16};
+         }
+ 
+         void paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &index) const override
+@@ -135,22 +135,15 @@ namespace
+             const QColor ink = accent();
+             if (selected || focused)
+             {
+-                const QColor base = opt.palette.highlight().color();
+                 const qreal phase = m_light.state() == QAbstractAnimation::Running ? m_light.currentValue().toReal() : 1;
+-                for (int i = 4; i > 0; --i)
+-                {
+-                    p->setPen(alpha(ink, (5 - i) * 16));
+-                    p->drawRoundedRect(frame.adjusted(-i, -i, i, i), 7 + i, 7 + i);
+-                }
+-                QLinearGradient fill(frame.topLeft(), frame.bottomRight());
+-                fill.setColorAt(0, base.lighter(140 + qRound(70 * (1 - phase))));
+-                fill.setColorAt(1, base.darker(168));
+-                p->setBrush(fill);
+-                p->setPen(focused ? QColor(Qt::white) : ink.lighter(108));
+-                p->drawRoundedRect(frame, 7, 7);
+-                glow(*p, frame, QPointF(frame.left() + frame.width() * phase, frame.center().y()), alpha(ink, 123), 36);
+-                glow(*p, frame, QPointF(frame.left(), frame.center().y()), alpha(ink, 108), 38);
+-                p->fillRect(opt.rect.left(), frame.top() + 4, 2, frame.height() - 7, ink);
++                QLinearGradient wash(frame.topLeft(), frame.topRight());
++                wash.setColorAt(0, alpha(ink, 50 + qRound(22 * (1 - phase))));
++                wash.setColorAt(1, alpha(ink, 22));
++                p->setBrush(wash);
++                p->setPen(focused ? alpha(ink, 180) : QColor(Qt::transparent));
++                p->drawRoundedRect(frame, 4, 4);
++                const int x = opt.direction == Qt::RightToLeft ? frame.right() - 2 : frame.left();
++                p->fillRect(x, frame.top() + 4, 3, frame.height() - 8, ink);
+             }
+             else if (opt.state.testFlag(QStyle::State_MouseOver))
+             {
+@@ -179,14 +172,11 @@ namespace
+                     QRect badge = text;
+                     badge.setLeft(text.right() - width);
+                     badge.adjust(0, 5, 0, -5);
+-                    p->setBrush(alpha(ink, selected ? 60 : 20));
+-                    p->setPen(Qt::NoPen);
+-                    p->drawRoundedRect(logical(badge), 6, 6);
+-                    p->setPen(selected ? QColor(Qt::white) : QColor(173, 184, 211));
+-                    p->drawText(logical(badge), Qt::AlignCenter, count);
++                    p->setPen(selected ? ink : (count == u"0"_s ? QColor(128, 135, 150) : QColor(194, 199, 211)));
++                    p->drawText(logical(badge), Qt::AlignTrailing | Qt::AlignVCenter, count);
+                     text.adjust(0, 0, -width - 5, 0);
+                 }
+-                p->setPen(selected ? QColor(Qt::white) : QColor(211, 219, 240));
++                p->setPen(selected ? QColor(Qt::white) : QColor(205, 209, 219));
+                 p->drawText(logical(text), Qt::AlignVCenter | Qt::AlignLeading,
+                     opt.fontMetrics.elidedText(label, Qt::ElideRight, text.width()));
+             }
+@@ -268,7 +258,7 @@ namespace
+             : QToolButton(parent)
+         {
+             setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+-            setFixedHeight(std::max(51, fontMetrics().height() + 25));
++            setFixedHeight(std::max(54, fontMetrics().height() + 29));
+             setToolTip(tr("Expand or collapse the filters sidebar"));
+             setAccessibleName(toolTip());
+             setCursor(Qt::PointingHandCursor);
+@@ -311,25 +301,30 @@ namespace
+             const bool small = width() < 174;
+             const int x = small ? ((width() - 32) / 2) : 10;
+             const int y = (height() - 32) / 2;
+-            const QRect bubble(x, y, 32, 32);
+-            glow(p, rect(), bubble.center(), alpha(accent(), 85), 30);
+-            QLinearGradient g(bubble.topLeft(), bubble.bottomRight());
+-            g.setColorAt(0, accent());
+-            g.setColorAt(1, palette().highlight().color());
+-            p.setBrush(g);
+-            p.setPen(alpha(accent(), 205));
+-            p.drawRoundedRect(bubble, 11, 11);
+-            p.setPen(Qt::white);
+-            auto f = font();
+-            f.setPixelSize(18);
+-            f.setWeight(QFont::DemiBold);
+-            p.setFont(f);
+-            p.drawText(bubble, Qt::AlignCenter, u"qb"_s);
++            // Three facets share the same vertices so the mark stays sharp at fractional display scales.
++            p.save();
++            p.translate(x, y);
++            const QPointF top(16, 2), left(1, 28), right(31, 28), joint(16, 19);
++            p.setPen(Qt::NoPen);
++            p.setBrush(accent());
++            p.drawPolygon(QPolygonF {top, left, joint});
++            p.setBrush(palette().highlight().color());
++            p.drawPolygon(QPolygonF {top, joint, right});
++            p.setBrush(accent().lighter(119));
++            p.drawPolygon(QPolygonF {left, joint, right});
++            p.setPen(QPen(QColor(24, 25, 31), 1.3));
++            p.drawLine(top, joint);
++            p.drawLine(left, joint);
++            p.drawLine(joint, right);
++            p.restore();
+             if (!small)
+             {
+-                f.setPixelSize(17);
++                auto f = font();
++                f.setPixelSize(std::max(18, fontMetrics().height() + 1));
++                f.setWeight(QFont::DemiBold);
++                p.setPen(QColor(238, 240, 246));
+                 p.setFont(f);
+-                p.drawText(rect().adjusted(52, 0, -25, 0), Qt::AlignVCenter | Qt::AlignLeft, u"qBittorrent"_s);
++                p.drawText(rect().adjusted(51, 0, -25, 0), Qt::AlignVCenter | Qt::AlignLeft, u"Prism"_s);
+                 p.setBrush(Qt::NoBrush);
+                 p.setPen(underMouse() ? accent() : QColor(152, 166, 198));
+                 p.drawRoundedRect(width()-24, height()/2-6, 14, 12, 3, 3);
+@@ -389,27 +384,15 @@ namespace
+             if (tall)
+             {
+                 const QPointF origin(mid, y - 53);
+-                glow(p, rect(), origin, alpha(ink, 51), 106);
+                 p.save();
+                 p.translate(origin);
+-                for (const int offset : {-1, 1, 0})
+-                {
+-                    p.save();
+-                    p.translate(offset * 21, offset ? 5 : 0);
+-                    p.rotate(15 * offset);
+-                    QLinearGradient face(-22, -24, 22, 24);
+-                    face.setColorAt(0, alpha(ink, offset ? 95 : 238));
+-                    face.setColorAt(1, alpha(palette().highlight().color(), offset ? 80 : 247));
+-                    p.setBrush(face);
+-                    p.setPen(alpha(ink, offset ? 91 : 254));
+-                    p.drawRoundedRect(QRectF(-23, -25, 46, 50), 11, 11);
+-                    p.restore();
+-                }
+-                p.setPen(QPen(Qt::white, 2.4, Qt::SolidLine, Qt::RoundCap));
++                p.setPen(QPen(ink, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
++                p.setBrush(Qt::NoBrush);
++                p.drawPolyline(QPolygonF {{-19, 2}, {-19, 13}, {19, 13}, {19, 2}});
++                p.setPen(QPen(ink, 1.9, Qt::SolidLine, Qt::RoundCap));
+                 p.drawLine(0, -12, 0, 5);
+                 p.drawLine(-7, -2, 0, 5);
+                 p.drawLine(7, -2, 0, 5);
+-                p.drawLine(-10, 12, 10, 12);
+                 p.restore();
+             }
+             QFont title = font();
+@@ -436,7 +419,7 @@ namespace
+             , m_selection(table->selectionModel())
+         {
+             setObjectName(u"prismSelectionSummary"_s);
+-            setFixedHeight(std::max(48, fontMetrics().height() + 28));
++            setFixedHeight(std::max(39, fontMetrics().height() + 20));
+             hide();
+             auto *changes = new QTimer(this);
+             changes->setSingleShot(true);
+@@ -503,12 +486,9 @@ namespace
+             QPainter p(this);
+             p.setRenderHint(QPainter::Antialiasing);
+             const auto key = accent();
+-            QLinearGradient wash(0, 0, width(), 0);
+-            wash.setColorAt(0, alpha(key, 65));
+-            wash.setColorAt(1, QColor(23, 32, 53));
+-            p.setPen(alpha(key, 100));
+-            p.setBrush(wash);
+-            p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 11, 11);
++            p.fillRect(rect(), QColor(27, 30, 37));
++            p.fillRect(0, 0, width(), 1, alpha(key, 94));
++            p.fillRect(0, 0, 3, height(), key);
+             const auto visual = [this](QRect r) { return QStyle::visualRect(layoutDirection(), rect(), r); };
+             int x = 16;
+             const auto label = [&](const QString &s, const QColor &ink)
+@@ -565,7 +545,7 @@ namespace
+             layout->setContentsMargins(14, 0, 12, 0);
+             layout->setSpacing(0);
+             m_header = new QWidget(this);
+-            m_header->setFixedHeight(std::max(88, fontMetrics().height() * 4 + 18));
++            m_header->setFixedHeight(std::max(62, fontMetrics().height() * 2 + 28));
+             m_header->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+             auto *top = new QHBoxLayout(m_header);
+             top->setContentsMargins(0, 0, 0, 0);
+@@ -710,29 +690,18 @@ namespace
+         {
+             QPainter p(this);
+             p.setRenderHint(QPainter::Antialiasing);
+-            const QRectF panel = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+-            QPainterPath clip;
+-            clip.addRoundedRect(panel, 15, 15);
+-            p.setClipPath(clip);
++            const QRectF panel(rect());
+             const QColor violet = accent();
+-            const QColor mint(97, 234, 204);
+-            QLinearGradient base(0, 0, width(), height());
+-            base.setColorAt(0, QColor(29, 29, 56));
+-            base.setColorAt(0.45, QColor(15, 21, 37));
+-            base.setColorAt(1, QColor(25, 35, 54));
+-            p.fillPath(clip, base);
+-            glow(p, panel, {0, m_header->height() * 1.32}, alpha(palette().highlight().color(), 195),
+-                width() * 0.31);
+-            glow(p, panel, {width() * 0.86, -30.0}, QColor(150, 194, 239, 56), width() * 0.22);
+-            QLinearGradient beam(width() * 0.70, -20, width() * 0.9, width() * 0.10);
+-            beam.setColorAt(0, QColor(199, 225, 255, 0));
+-            beam.setColorAt(0.56, QColor(199, 225, 255, 30));
+-            beam.setColorAt(0.71, QColor(199, 225, 255, 7));
+-            beam.setColorAt(0.89, QColor(199, 225, 255, 20));
+-            beam.setColorAt(1, QColor(199, 225, 255, 0));
+-            p.fillPath(clip, beam);
+-            p.setPen(QColor(187, 205, 248, 82));
+-            p.drawPath(clip);
++            const QColor mint(108, 215, 189);
++            p.fillRect(panel, QColor(23, 26, 32));
++            glow(p, panel, {0, m_header->height() * 0.25}, alpha(palette().highlight().color(), 89),
++                width() * 0.36);
++            QLinearGradient rim(0, 0, width(), 0);
++            rim.setColorAt(0, alpha(violet, 97));
++            rim.setColorAt(0.58, QColor(205, 222, 244, 14));
++            rim.setColorAt(1, QColor(205, 222, 244, 37));
++            p.fillRect(0, 0, width(), 1, rim);
++            p.fillRect(0, height() - 1, width(), 1, QColor(55, 58, 67));
+ 
+             const int n = width() >= 975 ? 4 : width() >= 690 ? 3 : 2;
+             const int remaining = width() - 48;
+@@ -747,32 +716,35 @@ namespace
+                     return;
+                 const int x = index < 2 ? large * index : 2 * large + (index - 2) * small;
+                 const int w = index < 2 ? large : small;
+-                const int margin = w < 160 ? 10 : 20;
++                const int margin = w < 160 ? 10 : 16;
+                 const int available = w - 2 * margin;
+                 if (index)
+                 {
+                     p.setPen(QColor(175, 202, 249, 44));
+-                    p.drawLine(x, 19, x, mid * 2 - 19);
++                    p.drawLine(x, 12, x, mid * 2 - 12);
+                 }
+                 p.setFont(font());
+-                p.setPen(ink);
+-                UIThemeManager::instance()->getIcon(id).paint(&p, QRect(x + margin, mid - 27, 16, 16));
+-                p.drawText(QRect(x + margin + 22, mid - 33, available - 22, 28), Qt::AlignVCenter,
+-                    p.fontMetrics().elidedText(caption, Qt::ElideRight, available - 22));
++                p.setPen(QColor(184, 190, 203));
++                const int line = fontMetrics().height() + 3;
++                UIThemeManager::instance()->getIcon(id).paint(&p, QRect(x + margin, mid - line / 2 - 9, 15, 15));
++                p.drawText(QRect(x + margin + 21, mid - line - 1, available - 21, line), Qt::AlignVCenter,
++                    p.fontMetrics().elidedText(caption, Qt::ElideRight, available - 21));
+                 auto valueFont = font();
+-                valueFont.setPixelSize(std::clamp(w / 8, 15, 23));
++                valueFont.setPixelSize(std::max(15, fontMetrics().height()));
+                 valueFont.setWeight(QFont::DemiBold);
+                 p.setFont(valueFont);
+-                p.setPen(QColor(245, 247, 255));
+-                p.drawText(QRect(x + margin, mid - 5, available, 37), Qt::AlignVCenter,
++                p.setPen(QColor(236, 238, 243));
++                p.drawText(QRect(x + margin, mid, available, line + 4), Qt::AlignVCenter,
+                     p.fontMetrics().elidedText(value, Qt::ElideRight, available));
+-                const int pad = std::max(92, p.fontMetrics().horizontalAdvance(value) + 18);
+-                if (index < 2 && available > pad + 45)
++                const int pad = std::max(102, p.fontMetrics().horizontalAdvance(value) + 18);
++                if (index < 2 && available > pad + 45 && !m_points.empty())
+                 {
+-                    qint64 peak = 1;
++                    qint64 peak = 0;
+                     for (auto it = m_points.crbegin(); it != m_points.crend() && it->time >= last.time - 60000; ++it)
+                         peak = std::max(peak, index ? it->up : it->down);
+-                    const QRectF box(x + margin + pad, mid - 18, available - pad, 36);
++                    if (peak == 0)
++                        return;
++                    const QRectF box(x + margin + pad, mid - 12, available - pad, 24);
+                     p.setPen(QPen(alpha(ink, 50), 1, Qt::DotLine));
+                     p.drawLine(box.bottomLeft(), box.bottomRight());
+                     graph(p, box, 60, peak, index == 1, ink);
+@@ -939,7 +911,7 @@ QWidget *Prism::transferPane(QSplitter *details, QMenu *view)
+     auto *pane = new QWidget;
+     auto *layout = new QVBoxLayout(pane);
+     layout->setContentsMargins(0, 0, 0, 0);
+-    layout->setSpacing(8);
++    layout->setSpacing(0);
+     auto *meters = new Meters(pane);
+     layout->addWidget(meters);
+     layout->addWidget(details, 1);
+@@ -988,31 +960,25 @@ void Prism::drawProgress(QPainter *p, const QStyleOptionViewItem &opt, const QSt
+         : !opt.state.testFlag(QStyle::State_Enabled) ? QColor(157, 172, 203)
+         : (progress >= 100) ? QColor(88, 221, 185) : accent();
+     p->setPen(selected ? QColor(Qt::white) : QColor(227, 232, 248));
+-    p->drawText(box.adjusted(0, 0, 0, -7), Qt::AlignCenter, text);
+-    const QRectF track(box.x(), box.bottom() - 6, box.width(), 4);
+-    if (box.width() > 0)
++    const int labelWidth = std::max(p->fontMetrics().horizontalAdvance(u"100.0%"_s),
++        p->fontMetrics().horizontalAdvance(text)) + 3;
++    const auto visual = [&](const QRect &r) { return QStyle::visualRect(opt.direction, box, r); };
++    const bool hasTrack = box.width() >= labelWidth + 34;
++    const QRect label = hasTrack ? QRect(box.right() - labelWidth + 1, box.top(), labelWidth, box.height()) : box;
++    p->drawText(visual(label), Qt::AlignVCenter | Qt::AlignTrailing,
++        p->fontMetrics().elidedText(text, Qt::ElideRight, label.width()));
++    if (hasTrack)
+     {
++        const QRect track(box.x(), box.center().y() - 2, box.width() - labelWidth - 8, 5);
+         p->setPen(Qt::NoPen);
+-        p->setBrush(QColor(142, 160, 201, 54));
+-        p->drawRoundedRect(track, 2, 2);
+-        QRectF fill = track;
+-        fill.setWidth(track.width() * std::clamp(progress, 0.0, 100.0) / 100.0);
+-        if (opt.direction == Qt::RightToLeft)
+-            fill.moveRight(track.right());
+-        QLinearGradient g(fill.topLeft(), fill.topRight());
+-        g.setColorAt(0, bar.darker(146));
+-        g.setColorAt(1, bar);
+-        p->setBrush(g);
++        p->setBrush(QColor(151, 164, 190, 55));
++        p->drawRoundedRect(visual(track), 1.5, 1.5);
+         if (progress > 0)
+         {
+-            if (fill.width() < 1.5)
+-            {
+-                if (opt.direction == Qt::RightToLeft)
+-                    fill.setLeft(track.right() - 1.5);
+-                else
+-                    fill.setWidth(1.5);
+-            }
+-            p->drawRoundedRect(fill, 2, 2);
++            QRect fill(track);
++            fill.setWidth(std::max(1, qRound(track.width() * std::clamp(progress, 0.0, 100.0) / 100)));
++            p->setBrush(bar);
++            p->drawRoundedRect(visual(fill), 1.5, 1.5);
+         }
+     }
+     p->restore();
+diff --git a/src/gui/prism/Azure/config.json b/src/gui/prism/Azure/config.json
+index c7ee2f4..195c0c8 100644
+--- a/src/gui/prism/Azure/config.json
++++ b/src/gui/prism/Azure/config.json
+@@ -1,23 +1,23 @@
+ {
+     "colors": {
+-        "Palette.Window": "#0d1120",
+-        "Palette.WindowText": "#e5e9f6",
+-        "Palette.Base": "#0d1220",
+-        "Palette.AlternateBase": "#131928",
++        "Palette.Window": "#131519",
++        "Palette.WindowText": "#e0e2e7",
++        "Palette.Base": "#101216",
++        "Palette.AlternateBase": "#13151a",
+         "Palette.ToolTipBase": "#202538",
+         "Palette.ToolTipText": "#ffffff",
+-        "Palette.Text": "#e8edff",
++        "Palette.Text": "#e5e7eb",
+         "Palette.BrightText": "#ffffff",
+-        "Palette.Highlight": "#185bc6",
++        "Palette.Highlight": "#2868ad",
+         "Palette.HighlightedText": "#ffffff",
+-        "Palette.Button": "#1b2236",
+-        "Palette.ButtonText": "#edf0ff",
+-        "Palette.Link": "#91caff",
++        "Palette.Button": "#21242b",
++        "Palette.ButtonText": "#e0e2e7",
++        "Palette.Link": "#89c4ff",
+         "Palette.LinkVisited": "#90b9f4",
+-        "Palette.Light": "#4b5570",
+-        "Palette.Midlight": "#364059",
+-        "Palette.Mid": "#30384e",
+-        "Palette.Dark": "#131a2b",
++        "Palette.Light": "#535863",
++        "Palette.Midlight": "#414550",
++        "Palette.Mid": "#343841",
++        "Palette.Dark": "#17191e",
+         "Palette.Shadow": "#060a13",
+         "Palette.WindowTextDisabled": "#838ca6",
+         "Palette.TextDisabled": "#838ca6",
+diff --git a/src/gui/prism/Azure/stylesheet.qss b/src/gui/prism/Azure/stylesheet.qss
+index 3ca0a5a..21dae7d 100644
+--- a/src/gui/prism/Azure/stylesheet.qss
++++ b/src/gui/prism/Azure/stylesheet.qss
+@@ -1,152 +1,156 @@
+ /* Prism desktop • Qt 6 */
+ QMainWindow, QDialog, QWizard, QMessageBox, QDockWidget {
+-    background: #080a13;
++    background: #131519;
+ }
+ QMainWindow#MainWindow > QWidget#centralWidget {
+-    background: qradialgradient(cx:0.15, cy:0.4, radius:0.84, fx:0.15, fy:0.4,
+-        stop:0 #1b365e, stop:0.42 #111427, stop:1 #0b101c);
+-    border: 1px solid #292f47; border-radius: 16px;
++    background:#101216; border:none;
+ }
+-QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #3e8aff; padding: 5px; }
+-QMenuBar { background: #080a13; color: #cbd0e3; padding: 3px 6px; }
++QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #357cc4; padding: 5px; }
++QMenuBar { background: #131519; color: #cbd0e3; padding: 3px 6px; }
+ QMenuBar::item { padding: 4px 9px; border-radius: 5px; }
+ QMenuBar::item:selected, QMenuBar::item:pressed { color: white; background: #1b365e; }
+-QMenu { background: #171b2c; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
++QMenu { background: #1c1f26; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
+ QMenu::item { padding: 6px 26px; border-radius: 5px; }
+-QMenu::item:selected { color: white; background: #185bc6; }
++QMenu::item:selected { color: white; background: #2868ad; }
+ QMenu::item:disabled { color: #858ca3; }
+ QMenu::separator { height: 1px; margin: 5px 7px; background: #33394d; }
+-QToolBar { spacing: 5px; padding: 5px 12px 10px; border: none; background: #080a13; }
++QToolBar { spacing: 3px; padding: 4px 12px 7px; border:none; border-bottom:1px solid #2a2d34; background: #131519; }
+ QToolBar QFrame { color: #31374a; }
+-QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius: 7px; background: transparent; }
++QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius:4px; background: transparent; }
+ QToolButton:hover, QStatusBar QPushButton:hover { border: 1px solid #3c455f; background: #20273a; }
+-QToolButton:pressed, QToolButton:checked { background: #1b365e; border: 1px solid #3e8aff; }
+-QToolButton#prismAdd { background: qlineargradient(x1:0,y1:0,x2:0.8,y2:1,stop:0 #3e8aff,stop:1 #185bc6); color:white; padding:7px 14px; font-weight:600; border:1px solid #91caff; }
+-QToolButton#prismAdd:hover { background: #3e8aff; }
+-QPushButton { background: #252c40; border:1px solid #404862; padding: 5px 11px; border-radius: 7px; }
+-QPushButton:default, QPushButton:checked { background:#185bc6; border:1px solid #3e8aff; color:white; }
+-QPushButton:hover { background:#343b55; border:1px solid #3e8aff; }
++QToolButton:pressed, QToolButton:checked { background: #1b365e; border: 1px solid #357cc4; }
++QToolButton#prismAdd { background:#2868ad; color:white; padding:6px 11px; font-weight:600; border:1px solid #357cc4; border-radius:5px; }
++QToolButton#prismAdd:hover { background:#357cc4; }
++QToolButton#prismAdd:pressed { background:#203b5b; }
++QPushButton { background: #272a32; border:1px solid #3d414b; padding: 5px 11px; border-radius:4px; }
++QPushButton:default, QPushButton:checked { background:#2868ad; border:1px solid #357cc4; color:white; }
++QPushButton:hover { background:#343b55; border:1px solid #357cc4; }
+ QPushButton:pressed { background:#1b365e; }
+ QPushButton:disabled, QToolButton:disabled { color: #777e96; }
+ QPushButton:flat { background:transparent; border:none; padding:2px; }
+ QAbstractButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus, QTextEdit:focus { border:1px solid #91caff; }
+ QComboBox, QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit {
+-    background: #101626; border:1px solid #363f57; border-radius:7px;
+-    padding:4px 6px; selection-background-color: #185bc6; selection-color:white;
++    background: #14161c; border:1px solid #353942; border-radius:4px;
++    padding:4px 6px; selection-background-color: #2868ad; selection-color:white;
+ }
+ QComboBox { padding-right: 17px; }
+ QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit { border:none; padding:0px; }
+-QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #185bc6; }
++QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #2868ad; }
+ QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { background:#161a27; color:#8991a8; }
+ QGroupBox {
+-    border:1px solid #30374b; border-radius:10px; margin-top: 0.8em;
++    border:1px solid #31353c; border-radius:4px; margin-top: 0.8em;
+     padding: 0.65em 5px 5px;
+ }
+ QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding:0px 5px; color: #91caff; }
+-QTabWidget::pane { border:1px solid #2d3549; border-radius:10px; background:#111627; }
+-QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#b2bdd6; background:transparent; border:1px solid transparent; border-radius:7px; }
++QTabWidget::pane { border:none; border-radius:0; background:#15181e; }
++QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#aeb4bd; background:transparent; border:1px solid transparent; border-radius:4px; }
+ QTabBar::tab:hover { color:#f5f6ff; background:#232a3f; }
+-QTabBar::tab:selected { color:#ffffff; background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1b365e,stop:1 #20273a); border:1px solid #3e8aff; }
+-QAbstractItemView { color:#e1e6f8; background:#0d1321; alternate-background-color:#101626; border:1px solid #2a3147; border-radius:9px; outline:0; selection-background-color:#1b365e; selection-color:white; gridline-color:#242c41; }
++QTabBar::tab:selected { color:#ffffff; border:0px; border-bottom:2px solid #89c4ff; border-radius:0; }
++QAbstractItemView { color:#e0e2e8; background:#121419; alternate-background-color:#14161c; border:1px solid #32363f; border-radius:4px; outline:0; selection-background-color:#1b365e; selection-color:white; gridline-color:#26292f; }
+ QTreeView::item, QListView::item { padding:3px 0px; }
+-QTreeView::item:hover, QListView::item:hover { background:#21283c; }
++QTreeView::item:hover, QListView::item:hover { background:#22252d; }
+ QTreeView::item:selected, QListView::item:selected { background:#1b365e; color:#fff; }
+ QAbstractItemView::item:focus { border:1px solid #91caff; }
+-QHeaderView { background:#121828; color:#b8c2dc; border:none; }
+-QHeaderView::section { background:#121828; color:#bcc6df; padding:9px 4px; border:none; border-bottom:1px solid #303950; border-right:1px solid #1e2639; }
++QHeaderView { background:#1a1d23; color:#adb3bf; border:none; }
++QHeaderView::section { background:#1a1d23; color:#adb3bf; padding:7px 5px; border:none; border-bottom:1px solid #30333b; border-right:1px solid #292c32; }
+ QHeaderView::section:hover { background:#232b44; color:white; }
+ QSplitter::handle { background:transparent; }
+ QSplitter::handle:horizontal { width:6px; }
+ QSplitter::handle:vertical { height:6px; }
+-QSplitter::handle:hover { background:#3e8aff; }
+-TransferListFiltersWidget { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #101626,stop:0.78 #101627,stop:0.975 #122443,stop:1 #1b365e); border:1px solid #323a55; border-radius:12px; }
++QSplitter::handle:hover { background:#357cc4; }
++TransferListFiltersWidget { background:qlineargradient(x1:0,y1:0,x2:0.22,y2:1,stop:0 #1c1f26,stop:0.44 #16191f,stop:1 #14161b); border:none; }
+ TransferListFiltersWidget QScrollArea, TransferListFiltersWidget QScrollArea QWidget { background:transparent; border:none; }
+ TransferListFiltersWidget QAbstractItemView { background:transparent; alternate-background-color:transparent; border:none; }
+-TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:6px; border:1px solid transparent; }
++TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:4px; border:1px solid transparent; }
+ TransferListFiltersWidget QAbstractItemView::item:hover { background:#222b41; }
+-TransferListFiltersWidget QAbstractItemView::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #185bc6,stop:1 #122443); border:1px solid #3e8aff; color:#fff; }
+-TransferListFiltersWidget QCheckBox { color:#a6afc6; padding:4px 0px 2px; }
+-TransferListWidget { border:1px solid #2a334b; background: qradialgradient(cx:0,cy:0.36, radius:0.92,fx:0,fy:0.36, stop:0 #1b365e,stop:0.13 #122443,stop:0.47 #101422,stop:1 #0b101b); }
+-TransferListWidget::item { padding:6px 2px; border-bottom:1px solid rgba(99,113,147,34); }
+-QStatusBar { background:#080a13; color:#c0c8e1; padding:2px 5px; }
++TransferListFiltersWidget QAbstractItemView::item:selected { background:#192d44; border:1px solid transparent; color:#fff; }
++TransferListFiltersWidget QCheckBox { color:#9c9fa9; padding:6px 0px 3px; font-weight:500; }
++TransferListWidget { border:none; background:#101216; alternate-background-color:#111318; border-radius:0; }
++TransferListWidget::item { padding:4px 3px; border-bottom:1px solid rgba(176,181,194,19); }
++QStatusBar { border-top:1px solid #2a2d34; background:#131519; color:#c0c8e1; padding:2px 5px; }
+ QStatusBar::item { border:none; }
+ QProgressBar { color:white; background:#1d2437; border:none; border-radius:5px; text-align:center; }
+-QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #185bc6,stop:1 #3e8aff); border-radius:4px; }
++QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2868ad,stop:1 #357cc4); border-radius:4px; }
+ QScrollBar:vertical { width:8px; margin:0; background:transparent; }
+ QScrollBar:horizontal { height:8px; margin:0; background:transparent; }
+-QScrollBar::handle { border-radius:4px; background:#343c56; min-height:25px; min-width:25px; }
+-QScrollBar::handle:hover { background:#3e8aff; }
++QScrollBar::handle { border-radius:4px; background:#3a3d46; min-height:25px; min-width:25px; }
++QScrollBar::handle:hover { background:#357cc4; }
+ QScrollBar::add-line,QScrollBar::sub-line { width:0;height:0; }
+ QScrollBar::add-page,QScrollBar::sub-page { background:transparent; }
+ QWidget#prismBrand { background:transparent; }
+ TransferListFiltersWidget QScrollBar:vertical { width:6px; background: transparent; }
+-TransferListFiltersWidget QScrollBar::handle:vertical { background:#353c56; border-radius:3px; }
+-TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#3e8aff; }
+-QLineEdit { color:#e6eafb; placeholder-text-color: #9eaac3; }
++TransferListFiltersWidget QScrollBar::handle:vertical { background:#373a42; border-radius:3px; }
++TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#357cc4; }
++QLineEdit { color:#e8eaf0; placeholder-text-color: #9eaac3; }
+ QCheckBox::indicator, QGroupBox::indicator { width: 13px; height:13px; border:1px solid #576582; background:#171d2c; border-radius:4px; }
+-QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#185bc6; border-color:#3e8aff; image: url(:/prism/Azure/icons/prism-check.svg); }
++QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#2868ad; border-color:#357cc4; image: url(:/prism/Azure/icons/prism-check.svg); }
+ QCheckBox::indicator:disabled { border-color: #333c52; }
+-QCheckBox::indicator:indeterminate { background: #3e8aff; }
++QCheckBox::indicator:indeterminate { background: #357cc4; }
+ 
+ QToolBar QLabel { color: #b2bed9; }
+-QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#161d2f; }
++QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#14161b; }
+ QToolBar QComboBox { padding-top:6px; padding-bottom:6px; }
+ QToolBar QComboBox:disabled { color:#aeb9d6; }
+-TransferListFiltersWidget QTreeView::item:selected { background: #122443; border-color:#38405a; }
+-TransferListFiltersWidget QScrollArea QListView::item:selected { background: #122443; border-color:#38405a; }
++TransferListFiltersWidget QTreeView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
++TransferListFiltersWidget QScrollArea QListView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
+ QMenuBar::item:disabled { color:#868da2; }
+ 
+ /* Prism 2 • command bar and navigation */
+-QToolBar QToolButton { background:#111624; padding:6px; border:1px solid #252b3d; border-radius:9px; }
+-QToolBar QToolButton:hover { border-color:#3e8aff; background:#122443; }
+-QToolBar QToolButton:pressed { background:#1b365e; }
++QToolBar QToolButton { background:transparent; padding:5px; border:1px solid transparent; border-radius:4px; }
++QToolBar QToolButton:hover { background:#2b2e36; }
++QToolBar QToolButton:pressed, QToolBar QToolButton:checked { background:#203b5b; }
++QToolBar QToolButton:focus { border:1px solid #89c4ff; }
+ QToolBar QToolButton::menu-indicator { image:none; }
+ QToolBar QToolButton#qt_toolbar_ext_button { border:none; background:transparent; }
+-QToolBar QLineEdit { padding:7px 8px; background:#101523; border-color:#2a344b; border-radius:9px; }
+-QToolBar QComboBox { padding:7px 20px 7px 9px; border-radius:9px; background:#101523; }
++QToolBar QLineEdit { padding:6px 8px; background:#101216; border-color:#343740; border-radius:4px; }
++QToolBar QComboBox { padding:6px 20px 6px 9px; border-radius:4px; background:#101216; }
+ QToolBar QComboBox::drop-down { width:20px; border:none; }
+ QToolBar QComboBox::down-arrow { image:url(:/prism/Azure/icons/prism-arrow.svg); width:13px; height:13px; }
+ QToolBar QFrame {color:#2c3347;}
+-QToolButton#prismGraphToggle { border-radius:9px; background:rgba(20,28,46,140); padding:7px; border:1px solid rgba(204,216,255,52); }
+-QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#1b365e; border-color:#91caff; }
+-TransferListWidget::item:selected { background:rgba(150,148,239,28); border-bottom:1px solid rgba(197,196,255,52); color:#fff; }
+-TransferListWidget::item:hover { background:rgba(175,194,255,20); }
+-TransferListWidget::item:selected:hover { background:rgba(162,172,255,46); }
+-TransferListWidget::item:focus { border:none; border-bottom:1px solid #91caff; }
++QToolButton#prismGraphToggle { border-radius:4px; background:transparent; padding:6px; border:1px solid transparent; }
++QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#203b5b; }
++QToolButton#prismGraphToggle:focus { border-color:#89c4ff; }
++TransferListWidget::item:selected { background:#192d44; color:#fff; border-bottom:1px solid rgba(204,211,225,22); }
++TransferListWidget::item:hover { background:#1c1f26; }
++TransferListWidget::item:selected:hover { background:#203b5b; }
++TransferListWidget::item:focus { border:none; border-bottom:1px solid #89c4ff; }
+ QWidget#PropertiesWidget, QWidget#pageGeneral, QWidget#scrollAreaWidgetContents, QScrollArea#scrollArea, QWidget#groupBar { background:transparent; }
+-QPushButton#prismTab { padding:8px 11px; color:#a9b4cf; background:transparent; border:1px solid transparent; border-radius:8px; }
+-QPushButton#prismTab:hover { background:#1c2438; color:white; }
+-QPushButton#prismTab:pressed, QPushButton#prismTab:focus { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1b365e,stop:1 #122443); color:white; border:1px solid #3e8aff; }
+-QPushButton#prismDetails { color:#91caff; background:#122443; padding:6px 12px; border:1px solid #1b365e; }
+-QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#1b365e; border-color:#3e8aff; color:white; }
++QPushButton#prismTab { padding:7px 10px; color:#aeb2bd; background:transparent; border:none; border-bottom:2px solid transparent; border-radius:0; }
++QPushButton#prismTab:hover { background:#1e2128; color:white; }
++QPushButton#prismTab:pressed, QPushButton#prismTab:focus, QPushButton#prismTab:checked { color:white; border-bottom:2px solid #89c4ff; }
++QPushButton#prismDetails { color:#89c4ff; background:transparent; padding:5px 10px; border:1px solid transparent; }
++QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#192d44; color:white; }
++QPushButton#prismDetails:focus { border-color:#89c4ff; }
+ QLabel#labelProgressVal, QLabel#labelAverageAvailabilityVal {font-weight:600; color:#91caff;}
+ QWidget#groupBar QLabel { color:#b9c5e0; }
+-QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#111725; padding:12px 12px 9px; border-radius:13px; }
++QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#16191e; padding:12px 12px 9px; border-radius:4px; }
+ QGroupBox#groupTransferBox QLabel, QGroupBox#groupInfosBox QLabel { color:#a5b1ce; }
+ QGroupBox#groupTransferBox QLabel[openExternalLinks="false"], QLabel#labelInfohash1Val, QLabel#labelInfohash2Val, QLabel#labelSavePathVal { color:#e2e9fa; }
+-QWidget#prismHeader { border:1px solid #37415a; border-radius:12px; background:qlineargradient(x1:0,y1:0,x2:1,y2:0.25,stop:0 #1b365e,stop:0.62 #161d31,stop:1 #1b293e); }
+-QLabel#prismTitle { color:#f3f5ff; font-size:17px; font-weight:600; background:transparent; }
+-QLabel#prismMode { color:#e3ecff; border:1px solid #495676; padding:5px 12px; border-radius:8px; background:#1b2339; }
+-QLineEdit#prismFindSetting { padding:7px 9px; border-radius:9px; background:#0f1525; }
+-QLineEdit#prismFindSetting:focus { border-color:#91caff; }
+-QListWidget#tabSelection { padding:6px; border:1px solid #2c344a; border-radius:11px; background:qlineargradient(x1:0,y1:0,x2:0.15,y2:1,stop:0 #151c31,stop:1 #0f1423); }
+-QListWidget#tabSelection::item { padding:6px 10px; color:#c6cee3; border-radius:8px; border:1px solid transparent; }
+-QListWidget#tabSelection::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1b365e,stop:1 #122443); border:1px solid #3e8aff; color:white; }
+-QListWidget#tabSelection::item:hover:!selected { background:#202740; }
+-QDialog QGroupBox { background:#111727; border:1px solid #2c344c; padding:0.7em 8px 7px; margin-top:1em; }
+-QDialog QGroupBox::title { font-weight:600; color:#91caff; }
++QWidget#prismHeader { border:none; border-bottom:1px solid #353941; background:#171a20; }
++QLabel#prismTitle { color:#f2f3f7; font-size:16px; font-weight:600; background:transparent; }
++QLabel#prismMode { color:#89c4ff; padding:4px 10px; background:transparent; }
++QLineEdit#prismFindSetting { padding:7px 9px; border-radius:4px; background:#111318; }
++QLineEdit#prismFindSetting:focus { border-color:#89c4ff; }
++QListWidget#tabSelection { padding:4px; border:none; background:#191c22; }
++QListWidget#tabSelection::item { padding:6px 10px; color:#c7c9cf; border-radius:4px; border:1px solid transparent; }
++QListWidget#tabSelection::item:selected { background:#203b5b; color:white; }
++QListWidget#tabSelection::item:hover:!selected { background:#252830; }
++QDialog QGroupBox { background:transparent; border:none; border-top:1px solid #353840; border-radius:0; padding:0.8em 8px 7px; margin-top:1em; }
++QDialog QGroupBox::title { font-weight:600; color:#ebedf3; }
+ QDialog QDialogButtonBox QPushButton { padding:7px 14px; }
+-QDialog QDialogButtonBox QPushButton:default { background:#185bc6; border-color:#3e8aff; color:white; }
+-QDialog QDialogButtonBox QPushButton:default:hover { background:#3e8aff; }
++QDialog QDialogButtonBox QPushButton:default { background:#2868ad; border-color:#357cc4; color:white; }
++QDialog QDialogButtonBox QPushButton:default:hover { background:#357cc4; }
+ QWidget[prismMatch="true"] { background:#1b365e; color:white; border-radius:4px; }
+-QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#3e8aff; }
++QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#357cc4; }
+ QLabel#prismIncoming { color:#c9d1e6; }
+ QDialog QComboBox::drop-down { width:20px; border:none; }
+ QDialog QComboBox::down-arrow { image:url(:/prism/Azure/icons/prism-arrow.svg); width:13px; height:13px; }
+ QDialog QGroupBox:disabled { color:#788398; border-color:#222a41; }
+ QDialog QCheckBox:disabled { color:#868ea8; }
+-QWidget#groupBar { background:#0f1524; border-radius:9px; }
+-QDialog#prismJump { background:qradialgradient(cx:0,cy:0,radius:1,fx:0,fy:0,stop:0 #1b365e,stop:0.65 #101525,stop:1 #0b101c); }
+-QDialog#prismJump QListView { border:1px solid #303951; background:#101522; border-radius:12px; }
+-QLineEdit#prismJumpSearch { font-size:16px; border-radius:11px; padding:11px; background:#121829; border:1px solid #3e8aff; }
+-QLabel#prismHint { color:#acb8d1; padding:3px; }
++QWidget#groupBar { background:#15181e; border-radius:0; }
++QDialog#prismJump { background:#171a20; }
++QDialog#prismJump QListView { border:none; border-top:1px solid #333741; background:#14161b; border-radius:0; }
++QLineEdit#prismJumpSearch { font-size:15px; border-radius:4px; padding:10px; background:#111318; border:1px solid #40444f; }
++QLineEdit#prismJumpSearch:focus { border-color:#89c4ff; }
++QDialog#prismJump QToolButton:checked { color:#89c4ff; background:transparent; border:none; border-bottom:2px solid #89c4ff; border-radius:0; }
++QLabel#prismHint { color:#aaafba; padding:3px; }
+diff --git a/src/gui/prism/Crimson/config.json b/src/gui/prism/Crimson/config.json
+index fd79a9b..b79fda7 100644
+--- a/src/gui/prism/Crimson/config.json
++++ b/src/gui/prism/Crimson/config.json
+@@ -1,23 +1,23 @@
+ {
+     "colors": {
+-        "Palette.Window": "#0d1120",
+-        "Palette.WindowText": "#e5e9f6",
+-        "Palette.Base": "#0d1220",
+-        "Palette.AlternateBase": "#131928",
++        "Palette.Window": "#131519",
++        "Palette.WindowText": "#e0e2e7",
++        "Palette.Base": "#101216",
++        "Palette.AlternateBase": "#13151a",
+         "Palette.ToolTipBase": "#202538",
+         "Palette.ToolTipText": "#ffffff",
+-        "Palette.Text": "#e8edff",
++        "Palette.Text": "#e5e7eb",
+         "Palette.BrightText": "#ffffff",
+-        "Palette.Highlight": "#b52446",
++        "Palette.Highlight": "#ad374d",
+         "Palette.HighlightedText": "#ffffff",
+-        "Palette.Button": "#1b2236",
+-        "Palette.ButtonText": "#edf0ff",
+-        "Palette.Link": "#ff939e",
++        "Palette.Button": "#21242b",
++        "Palette.ButtonText": "#e0e2e7",
++        "Palette.Link": "#ff94a0",
+         "Palette.LinkVisited": "#90b9f4",
+-        "Palette.Light": "#4b5570",
+-        "Palette.Midlight": "#364059",
+-        "Palette.Mid": "#30384e",
+-        "Palette.Dark": "#131a2b",
++        "Palette.Light": "#535863",
++        "Palette.Midlight": "#414550",
++        "Palette.Mid": "#343841",
++        "Palette.Dark": "#17191e",
+         "Palette.Shadow": "#060a13",
+         "Palette.WindowTextDisabled": "#838ca6",
+         "Palette.TextDisabled": "#838ca6",
+diff --git a/src/gui/prism/Crimson/stylesheet.qss b/src/gui/prism/Crimson/stylesheet.qss
+index 7d4afca..33c43c7 100644
+--- a/src/gui/prism/Crimson/stylesheet.qss
++++ b/src/gui/prism/Crimson/stylesheet.qss
+@@ -1,37 +1,36 @@
+ /* Prism desktop • Qt 6 */
+ QMainWindow, QDialog, QWizard, QMessageBox, QDockWidget {
+-    background: #080a13;
++    background: #131519;
+ }
+ QMainWindow#MainWindow > QWidget#centralWidget {
+-    background: qradialgradient(cx:0.15, cy:0.4, radius:0.84, fx:0.15, fy:0.4,
+-        stop:0 #532134, stop:0.42 #111427, stop:1 #0b101c);
+-    border: 1px solid #292f47; border-radius: 16px;
++    background:#101216; border:none;
+ }
+-QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #fc4366; padding: 5px; }
+-QMenuBar { background: #080a13; color: #cbd0e3; padding: 3px 6px; }
++QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #c4495e; padding: 5px; }
++QMenuBar { background: #131519; color: #cbd0e3; padding: 3px 6px; }
+ QMenuBar::item { padding: 4px 9px; border-radius: 5px; }
+ QMenuBar::item:selected, QMenuBar::item:pressed { color: white; background: #532134; }
+-QMenu { background: #171b2c; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
++QMenu { background: #1c1f26; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
+ QMenu::item { padding: 6px 26px; border-radius: 5px; }
+ QMenu::item:selected { color: white; background: #b52446; }
+ QMenu::item:disabled { color: #858ca3; }
+ QMenu::separator { height: 1px; margin: 5px 7px; background: #33394d; }
+-QToolBar { spacing: 5px; padding: 5px 12px 10px; border: none; background: #080a13; }
++QToolBar { spacing: 3px; padding: 4px 12px 7px; border:none; border-bottom:1px solid #2a2d34; background: #131519; }
+ QToolBar QFrame { color: #31374a; }
+-QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius: 7px; background: transparent; }
++QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius:4px; background: transparent; }
+ QToolButton:hover, QStatusBar QPushButton:hover { border: 1px solid #3c455f; background: #20273a; }
+-QToolButton:pressed, QToolButton:checked { background: #532134; border: 1px solid #fc4366; }
+-QToolButton#prismAdd { background: qlineargradient(x1:0,y1:0,x2:0.8,y2:1,stop:0 #fc4366,stop:1 #b52446); color:white; padding:7px 14px; font-weight:600; border:1px solid #ff939e; }
+-QToolButton#prismAdd:hover { background: #fc4366; }
+-QPushButton { background: #252c40; border:1px solid #404862; padding: 5px 11px; border-radius: 7px; }
+-QPushButton:default, QPushButton:checked { background:#b52446; border:1px solid #fc4366; color:white; }
+-QPushButton:hover { background:#343b55; border:1px solid #fc4366; }
++QToolButton:pressed, QToolButton:checked { background: #532134; border: 1px solid #c4495e; }
++QToolButton#prismAdd { background:#ad374d; color:white; padding:6px 11px; font-weight:600; border:1px solid #c4495e; border-radius:5px; }
++QToolButton#prismAdd:hover { background:#c4495e; }
++QToolButton#prismAdd:pressed { background:#512737; }
++QPushButton { background: #272a32; border:1px solid #3d414b; padding: 5px 11px; border-radius:4px; }
++QPushButton:default, QPushButton:checked { background:#b52446; border:1px solid #c4495e; color:white; }
++QPushButton:hover { background:#343b55; border:1px solid #c4495e; }
+ QPushButton:pressed { background:#532134; }
+ QPushButton:disabled, QToolButton:disabled { color: #777e96; }
+ QPushButton:flat { background:transparent; border:none; padding:2px; }
+ QAbstractButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus, QTextEdit:focus { border:1px solid #ff939e; }
+ QComboBox, QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit {
+-    background: #101626; border:1px solid #363f57; border-radius:7px;
++    background: #14161c; border:1px solid #353942; border-radius:4px;
+     padding:4px 6px; selection-background-color: #b52446; selection-color:white;
+ }
+ QComboBox { padding-right: 17px; }
+@@ -39,114 +38,119 @@ QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit { b
+ QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #b52446; }
+ QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { background:#161a27; color:#8991a8; }
+ QGroupBox {
+-    border:1px solid #30374b; border-radius:10px; margin-top: 0.8em;
++    border:1px solid #31353c; border-radius:4px; margin-top: 0.8em;
+     padding: 0.65em 5px 5px;
+ }
+ QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding:0px 5px; color: #ff939e; }
+-QTabWidget::pane { border:1px solid #2d3549; border-radius:10px; background:#111627; }
+-QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#b2bdd6; background:transparent; border:1px solid transparent; border-radius:7px; }
++QTabWidget::pane { border:none; border-radius:0; background:#15181e; }
++QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#aeb4bd; background:transparent; border:1px solid transparent; border-radius:4px; }
+ QTabBar::tab:hover { color:#f5f6ff; background:#232a3f; }
+-QTabBar::tab:selected { color:#ffffff; background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #532134,stop:1 #20273a); border:1px solid #fc4366; }
+-QAbstractItemView { color:#e1e6f8; background:#0d1321; alternate-background-color:#101626; border:1px solid #2a3147; border-radius:9px; outline:0; selection-background-color:#532134; selection-color:white; gridline-color:#242c41; }
++QTabBar::tab:selected { color:#ffffff; border:0px; border-bottom:2px solid #ff94a0; border-radius:0; }
++QAbstractItemView { color:#e0e2e8; background:#121419; alternate-background-color:#14161c; border:1px solid #32363f; border-radius:4px; outline:0; selection-background-color:#532134; selection-color:white; gridline-color:#26292f; }
+ QTreeView::item, QListView::item { padding:3px 0px; }
+-QTreeView::item:hover, QListView::item:hover { background:#21283c; }
++QTreeView::item:hover, QListView::item:hover { background:#22252d; }
+ QTreeView::item:selected, QListView::item:selected { background:#532134; color:#fff; }
+ QAbstractItemView::item:focus { border:1px solid #ff939e; }
+-QHeaderView { background:#121828; color:#b8c2dc; border:none; }
+-QHeaderView::section { background:#121828; color:#bcc6df; padding:9px 4px; border:none; border-bottom:1px solid #303950; border-right:1px solid #1e2639; }
++QHeaderView { background:#1a1d23; color:#adb3bf; border:none; }
++QHeaderView::section { background:#1a1d23; color:#adb3bf; padding:7px 5px; border:none; border-bottom:1px solid #30333b; border-right:1px solid #292c32; }
+ QHeaderView::section:hover { background:#232b44; color:white; }
+ QSplitter::handle { background:transparent; }
+ QSplitter::handle:horizontal { width:6px; }
+ QSplitter::handle:vertical { height:6px; }
+-QSplitter::handle:hover { background:#fc4366; }
+-TransferListFiltersWidget { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #101626,stop:0.78 #101627,stop:0.975 #311628,stop:1 #532134); border:1px solid #323a55; border-radius:12px; }
++QSplitter::handle:hover { background:#c4495e; }
++TransferListFiltersWidget { background:qlineargradient(x1:0,y1:0,x2:0.22,y2:1,stop:0 #1c1f26,stop:0.44 #16191f,stop:1 #14161b); border:none; }
+ TransferListFiltersWidget QScrollArea, TransferListFiltersWidget QScrollArea QWidget { background:transparent; border:none; }
+ TransferListFiltersWidget QAbstractItemView { background:transparent; alternate-background-color:transparent; border:none; }
+-TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:6px; border:1px solid transparent; }
++TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:4px; border:1px solid transparent; }
+ TransferListFiltersWidget QAbstractItemView::item:hover { background:#222b41; }
+-TransferListFiltersWidget QAbstractItemView::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #b52446,stop:1 #311628); border:1px solid #fc4366; color:#fff; }
+-TransferListFiltersWidget QCheckBox { color:#a6afc6; padding:4px 0px 2px; }
+-TransferListWidget { border:1px solid #2a334b; background: qradialgradient(cx:0,cy:0.36, radius:0.92,fx:0,fy:0.36, stop:0 #532134,stop:0.13 #311628,stop:0.47 #101422,stop:1 #0b101b); }
+-TransferListWidget::item { padding:6px 2px; border-bottom:1px solid rgba(99,113,147,34); }
+-QStatusBar { background:#080a13; color:#c0c8e1; padding:2px 5px; }
++TransferListFiltersWidget QAbstractItemView::item:selected { background:#39202d; border:1px solid transparent; color:#fff; }
++TransferListFiltersWidget QCheckBox { color:#9c9fa9; padding:6px 0px 3px; font-weight:500; }
++TransferListWidget { border:none; background:#101216; alternate-background-color:#111318; border-radius:0; }
++TransferListWidget::item { padding:4px 3px; border-bottom:1px solid rgba(176,181,194,19); }
++QStatusBar { border-top:1px solid #2a2d34; background:#131519; color:#c0c8e1; padding:2px 5px; }
+ QStatusBar::item { border:none; }
+ QProgressBar { color:white; background:#1d2437; border:none; border-radius:5px; text-align:center; }
+-QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #b52446,stop:1 #fc4366); border-radius:4px; }
++QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #b52446,stop:1 #c4495e); border-radius:4px; }
+ QScrollBar:vertical { width:8px; margin:0; background:transparent; }
+ QScrollBar:horizontal { height:8px; margin:0; background:transparent; }
+-QScrollBar::handle { border-radius:4px; background:#343c56; min-height:25px; min-width:25px; }
+-QScrollBar::handle:hover { background:#fc4366; }
++QScrollBar::handle { border-radius:4px; background:#3a3d46; min-height:25px; min-width:25px; }
++QScrollBar::handle:hover { background:#c4495e; }
+ QScrollBar::add-line,QScrollBar::sub-line { width:0;height:0; }
+ QScrollBar::add-page,QScrollBar::sub-page { background:transparent; }
+ QWidget#prismBrand { background:transparent; }
+ TransferListFiltersWidget QScrollBar:vertical { width:6px; background: transparent; }
+-TransferListFiltersWidget QScrollBar::handle:vertical { background:#353c56; border-radius:3px; }
+-TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#fc4366; }
+-QLineEdit { color:#e6eafb; placeholder-text-color: #9eaac3; }
++TransferListFiltersWidget QScrollBar::handle:vertical { background:#373a42; border-radius:3px; }
++TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#c4495e; }
++QLineEdit { color:#e8eaf0; placeholder-text-color: #9eaac3; }
+ QCheckBox::indicator, QGroupBox::indicator { width: 13px; height:13px; border:1px solid #576582; background:#171d2c; border-radius:4px; }
+-QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#b52446; border-color:#fc4366; image: url(:/prism/Crimson/icons/prism-check.svg); }
++QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#b52446; border-color:#c4495e; image: url(:/prism/Crimson/icons/prism-check.svg); }
+ QCheckBox::indicator:disabled { border-color: #333c52; }
+-QCheckBox::indicator:indeterminate { background: #fc4366; }
++QCheckBox::indicator:indeterminate { background: #c4495e; }
+ 
+ QToolBar QLabel { color: #b2bed9; }
+-QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#161d2f; }
++QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#14161b; }
+ QToolBar QComboBox { padding-top:6px; padding-bottom:6px; }
+ QToolBar QComboBox:disabled { color:#aeb9d6; }
+-TransferListFiltersWidget QTreeView::item:selected { background: #311628; border-color:#38405a; }
+-TransferListFiltersWidget QScrollArea QListView::item:selected { background: #311628; border-color:#38405a; }
++TransferListFiltersWidget QTreeView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
++TransferListFiltersWidget QScrollArea QListView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
+ QMenuBar::item:disabled { color:#868da2; }
+ 
+ /* Prism 2 • command bar and navigation */
+-QToolBar QToolButton { background:#111624; padding:6px; border:1px solid #252b3d; border-radius:9px; }
+-QToolBar QToolButton:hover { border-color:#fc4366; background:#311628; }
+-QToolBar QToolButton:pressed { background:#532134; }
++QToolBar QToolButton { background:transparent; padding:5px; border:1px solid transparent; border-radius:4px; }
++QToolBar QToolButton:hover { background:#2b2e36; }
++QToolBar QToolButton:pressed, QToolBar QToolButton:checked { background:#512737; }
++QToolBar QToolButton:focus { border:1px solid #ff94a0; }
+ QToolBar QToolButton::menu-indicator { image:none; }
+ QToolBar QToolButton#qt_toolbar_ext_button { border:none; background:transparent; }
+-QToolBar QLineEdit { padding:7px 8px; background:#101523; border-color:#2a344b; border-radius:9px; }
+-QToolBar QComboBox { padding:7px 20px 7px 9px; border-radius:9px; background:#101523; }
++QToolBar QLineEdit { padding:6px 8px; background:#101216; border-color:#343740; border-radius:4px; }
++QToolBar QComboBox { padding:6px 20px 6px 9px; border-radius:4px; background:#101216; }
+ QToolBar QComboBox::drop-down { width:20px; border:none; }
+ QToolBar QComboBox::down-arrow { image:url(:/prism/Crimson/icons/prism-arrow.svg); width:13px; height:13px; }
+ QToolBar QFrame {color:#2c3347;}
+-QToolButton#prismGraphToggle { border-radius:9px; background:rgba(20,28,46,140); padding:7px; border:1px solid rgba(204,216,255,52); }
+-QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#532134; border-color:#ff939e; }
+-TransferListWidget::item:selected { background:rgba(150,148,239,28); border-bottom:1px solid rgba(197,196,255,52); color:#fff; }
+-TransferListWidget::item:hover { background:rgba(175,194,255,20); }
+-TransferListWidget::item:selected:hover { background:rgba(162,172,255,46); }
+-TransferListWidget::item:focus { border:none; border-bottom:1px solid #ff939e; }
++QToolButton#prismGraphToggle { border-radius:4px; background:transparent; padding:6px; border:1px solid transparent; }
++QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#512737; }
++QToolButton#prismGraphToggle:focus { border-color:#ff94a0; }
++TransferListWidget::item:selected { background:#39202d; color:#fff; border-bottom:1px solid rgba(204,211,225,22); }
++TransferListWidget::item:hover { background:#1c1f26; }
++TransferListWidget::item:selected:hover { background:#512737; }
++TransferListWidget::item:focus { border:none; border-bottom:1px solid #ff94a0; }
+ QWidget#PropertiesWidget, QWidget#pageGeneral, QWidget#scrollAreaWidgetContents, QScrollArea#scrollArea, QWidget#groupBar { background:transparent; }
+-QPushButton#prismTab { padding:8px 11px; color:#a9b4cf; background:transparent; border:1px solid transparent; border-radius:8px; }
+-QPushButton#prismTab:hover { background:#1c2438; color:white; }
+-QPushButton#prismTab:pressed, QPushButton#prismTab:focus { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #532134,stop:1 #311628); color:white; border:1px solid #fc4366; }
+-QPushButton#prismDetails { color:#ff939e; background:#311628; padding:6px 12px; border:1px solid #532134; }
+-QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#532134; border-color:#fc4366; color:white; }
++QPushButton#prismTab { padding:7px 10px; color:#aeb2bd; background:transparent; border:none; border-bottom:2px solid transparent; border-radius:0; }
++QPushButton#prismTab:hover { background:#1e2128; color:white; }
++QPushButton#prismTab:pressed, QPushButton#prismTab:focus, QPushButton#prismTab:checked { color:white; border-bottom:2px solid #ff94a0; }
++QPushButton#prismDetails { color:#ff94a0; background:transparent; padding:5px 10px; border:1px solid transparent; }
++QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#39202d; color:white; }
++QPushButton#prismDetails:focus { border-color:#ff94a0; }
+ QLabel#labelProgressVal, QLabel#labelAverageAvailabilityVal {font-weight:600; color:#ff939e;}
+ QWidget#groupBar QLabel { color:#b9c5e0; }
+-QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#111725; padding:12px 12px 9px; border-radius:13px; }
++QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#16191e; padding:12px 12px 9px; border-radius:4px; }
+ QGroupBox#groupTransferBox QLabel, QGroupBox#groupInfosBox QLabel { color:#a5b1ce; }
+ QGroupBox#groupTransferBox QLabel[openExternalLinks="false"], QLabel#labelInfohash1Val, QLabel#labelInfohash2Val, QLabel#labelSavePathVal { color:#e2e9fa; }
+-QWidget#prismHeader { border:1px solid #37415a; border-radius:12px; background:qlineargradient(x1:0,y1:0,x2:1,y2:0.25,stop:0 #532134,stop:0.62 #161d31,stop:1 #1b293e); }
+-QLabel#prismTitle { color:#f3f5ff; font-size:17px; font-weight:600; background:transparent; }
+-QLabel#prismMode { color:#e3ecff; border:1px solid #495676; padding:5px 12px; border-radius:8px; background:#1b2339; }
+-QLineEdit#prismFindSetting { padding:7px 9px; border-radius:9px; background:#0f1525; }
+-QLineEdit#prismFindSetting:focus { border-color:#ff939e; }
+-QListWidget#tabSelection { padding:6px; border:1px solid #2c344a; border-radius:11px; background:qlineargradient(x1:0,y1:0,x2:0.15,y2:1,stop:0 #151c31,stop:1 #0f1423); }
+-QListWidget#tabSelection::item { padding:6px 10px; color:#c6cee3; border-radius:8px; border:1px solid transparent; }
+-QListWidget#tabSelection::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #532134,stop:1 #311628); border:1px solid #fc4366; color:white; }
+-QListWidget#tabSelection::item:hover:!selected { background:#202740; }
+-QDialog QGroupBox { background:#111727; border:1px solid #2c344c; padding:0.7em 8px 7px; margin-top:1em; }
+-QDialog QGroupBox::title { font-weight:600; color:#ff939e; }
++QWidget#prismHeader { border:none; border-bottom:1px solid #353941; background:#171a20; }
++QLabel#prismTitle { color:#f2f3f7; font-size:16px; font-weight:600; background:transparent; }
++QLabel#prismMode { color:#ff94a0; padding:4px 10px; background:transparent; }
++QLineEdit#prismFindSetting { padding:7px 9px; border-radius:4px; background:#111318; }
++QLineEdit#prismFindSetting:focus { border-color:#ff94a0; }
++QListWidget#tabSelection { padding:4px; border:none; background:#191c22; }
++QListWidget#tabSelection::item { padding:6px 10px; color:#c7c9cf; border-radius:4px; border:1px solid transparent; }
++QListWidget#tabSelection::item:selected { background:#512737; color:white; }
++QListWidget#tabSelection::item:hover:!selected { background:#252830; }
++QDialog QGroupBox { background:transparent; border:none; border-top:1px solid #353840; border-radius:0; padding:0.8em 8px 7px; margin-top:1em; }
++QDialog QGroupBox::title { font-weight:600; color:#ebedf3; }
+ QDialog QDialogButtonBox QPushButton { padding:7px 14px; }
+-QDialog QDialogButtonBox QPushButton:default { background:#b52446; border-color:#fc4366; color:white; }
+-QDialog QDialogButtonBox QPushButton:default:hover { background:#fc4366; }
++QDialog QDialogButtonBox QPushButton:default { background:#b52446; border-color:#c4495e; color:white; }
++QDialog QDialogButtonBox QPushButton:default:hover { background:#c4495e; }
+ QWidget[prismMatch="true"] { background:#532134; color:white; border-radius:4px; }
+-QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#fc4366; }
++QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#c4495e; }
+ QLabel#prismIncoming { color:#c9d1e6; }
+ QDialog QComboBox::drop-down { width:20px; border:none; }
+ QDialog QComboBox::down-arrow { image:url(:/prism/Crimson/icons/prism-arrow.svg); width:13px; height:13px; }
+ QDialog QGroupBox:disabled { color:#788398; border-color:#222a41; }
+ QDialog QCheckBox:disabled { color:#868ea8; }
+-QWidget#groupBar { background:#0f1524; border-radius:9px; }
+-QDialog#prismJump { background:qradialgradient(cx:0,cy:0,radius:1,fx:0,fy:0,stop:0 #532134,stop:0.65 #101525,stop:1 #0b101c); }
+-QDialog#prismJump QListView { border:1px solid #303951; background:#101522; border-radius:12px; }
+-QLineEdit#prismJumpSearch { font-size:16px; border-radius:11px; padding:11px; background:#121829; border:1px solid #fc4366; }
+-QLabel#prismHint { color:#acb8d1; padding:3px; }
++QWidget#groupBar { background:#15181e; border-radius:0; }
++QDialog#prismJump { background:#171a20; }
++QDialog#prismJump QListView { border:none; border-top:1px solid #333741; background:#14161b; border-radius:0; }
++QLineEdit#prismJumpSearch { font-size:15px; border-radius:4px; padding:10px; background:#111318; border:1px solid #40444f; }
++QLineEdit#prismJumpSearch:focus { border-color:#ff94a0; }
++QDialog#prismJump QToolButton:checked { color:#ff94a0; background:transparent; border:none; border-bottom:2px solid #ff94a0; border-radius:0; }
++QLabel#prismHint { color:#aaafba; padding:3px; }
+diff --git a/src/gui/prism/Violet/config.json b/src/gui/prism/Violet/config.json
+index 339dd5c..9fcb948 100644
+--- a/src/gui/prism/Violet/config.json
++++ b/src/gui/prism/Violet/config.json
+@@ -1,23 +1,23 @@
+ {
+     "colors": {
+-        "Palette.Window": "#0d1120",
+-        "Palette.WindowText": "#e5e9f6",
+-        "Palette.Base": "#0d1220",
+-        "Palette.AlternateBase": "#131928",
++        "Palette.Window": "#131519",
++        "Palette.WindowText": "#e0e2e7",
++        "Palette.Base": "#101216",
++        "Palette.AlternateBase": "#13151a",
+         "Palette.ToolTipBase": "#202538",
+         "Palette.ToolTipText": "#ffffff",
+-        "Palette.Text": "#e8edff",
++        "Palette.Text": "#e5e7eb",
+         "Palette.BrightText": "#ffffff",
+-        "Palette.Highlight": "#6939c6",
++        "Palette.Highlight": "#6552b5",
+         "Palette.HighlightedText": "#ffffff",
+-        "Palette.Button": "#1b2236",
+-        "Palette.ButtonText": "#edf0ff",
+-        "Palette.Link": "#c8abff",
++        "Palette.Button": "#21242b",
++        "Palette.ButtonText": "#e0e2e7",
++        "Palette.Link": "#b6a1ff",
+         "Palette.LinkVisited": "#90b9f4",
+-        "Palette.Light": "#4b5570",
+-        "Palette.Midlight": "#364059",
+-        "Palette.Mid": "#30384e",
+-        "Palette.Dark": "#131a2b",
++        "Palette.Light": "#535863",
++        "Palette.Midlight": "#414550",
++        "Palette.Mid": "#343841",
++        "Palette.Dark": "#17191e",
+         "Palette.Shadow": "#060a13",
+         "Palette.WindowTextDisabled": "#838ca6",
+         "Palette.TextDisabled": "#838ca6",
+diff --git a/src/gui/prism/Violet/stylesheet.qss b/src/gui/prism/Violet/stylesheet.qss
+index 466637b..937a9cd 100644
+--- a/src/gui/prism/Violet/stylesheet.qss
++++ b/src/gui/prism/Violet/stylesheet.qss
+@@ -1,152 +1,156 @@
+ /* Prism desktop • Qt 6 */
+ QMainWindow, QDialog, QWizard, QMessageBox, QDockWidget {
+-    background: #080a13;
++    background: #131519;
+ }
+ QMainWindow#MainWindow > QWidget#centralWidget {
+-    background: qradialgradient(cx:0.15, cy:0.4, radius:0.84, fx:0.15, fy:0.4,
+-        stop:0 #332456, stop:0.42 #111427, stop:1 #0b101c);
+-    border: 1px solid #292f47; border-radius: 16px;
++    background:#101216; border:none;
+ }
+-QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #9260ff; padding: 5px; }
+-QMenuBar { background: #080a13; color: #cbd0e3; padding: 3px 6px; }
++QToolTip { background: #24293b; color: #f3f4ff; border: 1px solid #7764c8; padding: 5px; }
++QMenuBar { background: #131519; color: #cbd0e3; padding: 3px 6px; }
+ QMenuBar::item { padding: 4px 9px; border-radius: 5px; }
+ QMenuBar::item:selected, QMenuBar::item:pressed { color: white; background: #332456; }
+-QMenu { background: #171b2c; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
++QMenu { background: #1c1f26; color: #eef0ff; border: 1px solid #40475e; padding: 5px; }
+ QMenu::item { padding: 6px 26px; border-radius: 5px; }
+-QMenu::item:selected { color: white; background: #6939c6; }
++QMenu::item:selected { color: white; background: #6552b5; }
+ QMenu::item:disabled { color: #858ca3; }
+ QMenu::separator { height: 1px; margin: 5px 7px; background: #33394d; }
+-QToolBar { spacing: 5px; padding: 5px 12px 10px; border: none; background: #080a13; }
++QToolBar { spacing: 3px; padding: 4px 12px 7px; border:none; border-bottom:1px solid #2a2d34; background: #131519; }
+ QToolBar QFrame { color: #31374a; }
+-QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius: 7px; background: transparent; }
++QToolButton, QStatusBar QPushButton { border: 1px solid transparent; padding: 4px; border-radius:4px; background: transparent; }
+ QToolButton:hover, QStatusBar QPushButton:hover { border: 1px solid #3c455f; background: #20273a; }
+-QToolButton:pressed, QToolButton:checked { background: #332456; border: 1px solid #9260ff; }
+-QToolButton#prismAdd { background: qlineargradient(x1:0,y1:0,x2:0.8,y2:1,stop:0 #9260ff,stop:1 #6939c6); color:white; padding:7px 14px; font-weight:600; border:1px solid #c8abff; }
+-QToolButton#prismAdd:hover { background: #9260ff; }
+-QPushButton { background: #252c40; border:1px solid #404862; padding: 5px 11px; border-radius: 7px; }
+-QPushButton:default, QPushButton:checked { background:#6939c6; border:1px solid #9260ff; color:white; }
+-QPushButton:hover { background:#343b55; border:1px solid #9260ff; }
++QToolButton:pressed, QToolButton:checked { background: #332456; border: 1px solid #7764c8; }
++QToolButton#prismAdd { background:#6552b5; color:white; padding:6px 11px; font-weight:600; border:1px solid #7764c8; border-radius:5px; }
++QToolButton#prismAdd:hover { background:#7764c8; }
++QToolButton#prismAdd:pressed { background:#30284e; }
++QPushButton { background: #272a32; border:1px solid #3d414b; padding: 5px 11px; border-radius:4px; }
++QPushButton:default, QPushButton:checked { background:#6552b5; border:1px solid #7764c8; color:white; }
++QPushButton:hover { background:#343b55; border:1px solid #7764c8; }
+ QPushButton:pressed { background:#332456; }
+ QPushButton:disabled, QToolButton:disabled { color: #777e96; }
+ QPushButton:flat { background:transparent; border:none; padding:2px; }
+ QAbstractButton:focus, QComboBox:focus, QAbstractSpinBox:focus, QLineEdit:focus, QTextEdit:focus { border:1px solid #c8abff; }
+ QComboBox, QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit {
+-    background: #101626; border:1px solid #363f57; border-radius:7px;
+-    padding:4px 6px; selection-background-color: #6939c6; selection-color:white;
++    background: #14161c; border:1px solid #353942; border-radius:4px;
++    padding:4px 6px; selection-background-color: #6552b5; selection-color:white;
+ }
+ QComboBox { padding-right: 17px; }
+ QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit { border:none; padding:0px; }
+-QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #6939c6; }
++QComboBox QAbstractItemView { border:1px solid #3b435b; background:#1d2334; selection-background-color: #6552b5; }
+ QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { background:#161a27; color:#8991a8; }
+ QGroupBox {
+-    border:1px solid #30374b; border-radius:10px; margin-top: 0.8em;
++    border:1px solid #31353c; border-radius:4px; margin-top: 0.8em;
+     padding: 0.65em 5px 5px;
+ }
+ QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 10px; padding:0px 5px; color: #c8abff; }
+-QTabWidget::pane { border:1px solid #2d3549; border-radius:10px; background:#111627; }
+-QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#b2bdd6; background:transparent; border:1px solid transparent; border-radius:7px; }
++QTabWidget::pane { border:none; border-radius:0; background:#15181e; }
++QTabBar::tab { padding:7px 12px; margin:2px 2px 5px; color:#aeb4bd; background:transparent; border:1px solid transparent; border-radius:4px; }
+ QTabBar::tab:hover { color:#f5f6ff; background:#232a3f; }
+-QTabBar::tab:selected { color:#ffffff; background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #332456,stop:1 #20273a); border:1px solid #9260ff; }
+-QAbstractItemView { color:#e1e6f8; background:#0d1321; alternate-background-color:#101626; border:1px solid #2a3147; border-radius:9px; outline:0; selection-background-color:#332456; selection-color:white; gridline-color:#242c41; }
++QTabBar::tab:selected { color:#ffffff; border:0px; border-bottom:2px solid #b6a1ff; border-radius:0; }
++QAbstractItemView { color:#e0e2e8; background:#121419; alternate-background-color:#14161c; border:1px solid #32363f; border-radius:4px; outline:0; selection-background-color:#332456; selection-color:white; gridline-color:#26292f; }
+ QTreeView::item, QListView::item { padding:3px 0px; }
+-QTreeView::item:hover, QListView::item:hover { background:#21283c; }
++QTreeView::item:hover, QListView::item:hover { background:#22252d; }
+ QTreeView::item:selected, QListView::item:selected { background:#332456; color:#fff; }
+ QAbstractItemView::item:focus { border:1px solid #c8abff; }
+-QHeaderView { background:#121828; color:#b8c2dc; border:none; }
+-QHeaderView::section { background:#121828; color:#bcc6df; padding:9px 4px; border:none; border-bottom:1px solid #303950; border-right:1px solid #1e2639; }
++QHeaderView { background:#1a1d23; color:#adb3bf; border:none; }
++QHeaderView::section { background:#1a1d23; color:#adb3bf; padding:7px 5px; border:none; border-bottom:1px solid #30333b; border-right:1px solid #292c32; }
+ QHeaderView::section:hover { background:#232b44; color:white; }
+ QSplitter::handle { background:transparent; }
+ QSplitter::handle:horizontal { width:6px; }
+ QSplitter::handle:vertical { height:6px; }
+-QSplitter::handle:hover { background:#9260ff; }
+-TransferListFiltersWidget { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #101626,stop:0.78 #101627,stop:0.975 #211a3b,stop:1 #332456); border:1px solid #323a55; border-radius:12px; }
++QSplitter::handle:hover { background:#7764c8; }
++TransferListFiltersWidget { background:qlineargradient(x1:0,y1:0,x2:0.22,y2:1,stop:0 #1c1f26,stop:0.44 #16191f,stop:1 #14161b); border:none; }
+ TransferListFiltersWidget QScrollArea, TransferListFiltersWidget QScrollArea QWidget { background:transparent; border:none; }
+ TransferListFiltersWidget QAbstractItemView { background:transparent; alternate-background-color:transparent; border:none; }
+-TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:6px; border:1px solid transparent; }
++TransferListFiltersWidget QAbstractItemView::item { padding:5px 1px; border-radius:4px; border:1px solid transparent; }
+ TransferListFiltersWidget QAbstractItemView::item:hover { background:#222b41; }
+-TransferListFiltersWidget QAbstractItemView::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #6939c6,stop:1 #211a3b); border:1px solid #9260ff; color:#fff; }
+-TransferListFiltersWidget QCheckBox { color:#a6afc6; padding:4px 0px 2px; }
+-TransferListWidget { border:1px solid #2a334b; background: qradialgradient(cx:0,cy:0.36, radius:0.92,fx:0,fy:0.36, stop:0 #332456,stop:0.13 #211a3b,stop:0.47 #101422,stop:1 #0b101b); }
+-TransferListWidget::item { padding:6px 2px; border-bottom:1px solid rgba(99,113,147,34); }
+-QStatusBar { background:#080a13; color:#c0c8e1; padding:2px 5px; }
++TransferListFiltersWidget QAbstractItemView::item:selected { background:#252138; border:1px solid transparent; color:#fff; }
++TransferListFiltersWidget QCheckBox { color:#9c9fa9; padding:6px 0px 3px; font-weight:500; }
++TransferListWidget { border:none; background:#101216; alternate-background-color:#111318; border-radius:0; }
++TransferListWidget::item { padding:4px 3px; border-bottom:1px solid rgba(176,181,194,19); }
++QStatusBar { border-top:1px solid #2a2d34; background:#131519; color:#c0c8e1; padding:2px 5px; }
+ QStatusBar::item { border:none; }
+ QProgressBar { color:white; background:#1d2437; border:none; border-radius:5px; text-align:center; }
+-QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #6939c6,stop:1 #9260ff); border-radius:4px; }
++QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #6552b5,stop:1 #7764c8); border-radius:4px; }
+ QScrollBar:vertical { width:8px; margin:0; background:transparent; }
+ QScrollBar:horizontal { height:8px; margin:0; background:transparent; }
+-QScrollBar::handle { border-radius:4px; background:#343c56; min-height:25px; min-width:25px; }
+-QScrollBar::handle:hover { background:#9260ff; }
++QScrollBar::handle { border-radius:4px; background:#3a3d46; min-height:25px; min-width:25px; }
++QScrollBar::handle:hover { background:#7764c8; }
+ QScrollBar::add-line,QScrollBar::sub-line { width:0;height:0; }
+ QScrollBar::add-page,QScrollBar::sub-page { background:transparent; }
+ QWidget#prismBrand { background:transparent; }
+ TransferListFiltersWidget QScrollBar:vertical { width:6px; background: transparent; }
+-TransferListFiltersWidget QScrollBar::handle:vertical { background:#353c56; border-radius:3px; }
+-TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#9260ff; }
+-QLineEdit { color:#e6eafb; placeholder-text-color: #9eaac3; }
++TransferListFiltersWidget QScrollBar::handle:vertical { background:#373a42; border-radius:3px; }
++TransferListFiltersWidget QScrollBar::handle:vertical:hover { background:#7764c8; }
++QLineEdit { color:#e8eaf0; placeholder-text-color: #9eaac3; }
+ QCheckBox::indicator, QGroupBox::indicator { width: 13px; height:13px; border:1px solid #576582; background:#171d2c; border-radius:4px; }
+-QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#6939c6; border-color:#9260ff; image: url(:/prism/Violet/icons/prism-check.svg); }
++QCheckBox::indicator:checked, QGroupBox::indicator:checked { background:#6552b5; border-color:#7764c8; image: url(:/prism/Violet/icons/prism-check.svg); }
+ QCheckBox::indicator:disabled { border-color: #333c52; }
+-QCheckBox::indicator:indeterminate { background: #9260ff; }
++QCheckBox::indicator:indeterminate { background: #7764c8; }
+ 
+ QToolBar QLabel { color: #b2bed9; }
+-QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#161d2f; }
++QToolBar QLineEdit { padding:6px; color:#f1f4ff; background:#14161b; }
+ QToolBar QComboBox { padding-top:6px; padding-bottom:6px; }
+ QToolBar QComboBox:disabled { color:#aeb9d6; }
+-TransferListFiltersWidget QTreeView::item:selected { background: #211a3b; border-color:#38405a; }
+-TransferListFiltersWidget QScrollArea QListView::item:selected { background: #211a3b; border-color:#38405a; }
++TransferListFiltersWidget QTreeView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
++TransferListFiltersWidget QScrollArea QListView::item:selected { background:#272b33; border-color:transparent; color:#edf0f6; }
+ QMenuBar::item:disabled { color:#868da2; }
+ 
+ /* Prism 2 • command bar and navigation */
+-QToolBar QToolButton { background:#111624; padding:6px; border:1px solid #252b3d; border-radius:9px; }
+-QToolBar QToolButton:hover { border-color:#9260ff; background:#211a3b; }
+-QToolBar QToolButton:pressed { background:#332456; }
++QToolBar QToolButton { background:transparent; padding:5px; border:1px solid transparent; border-radius:4px; }
++QToolBar QToolButton:hover { background:#2b2e36; }
++QToolBar QToolButton:pressed, QToolBar QToolButton:checked { background:#30284e; }
++QToolBar QToolButton:focus { border:1px solid #b6a1ff; }
+ QToolBar QToolButton::menu-indicator { image:none; }
+ QToolBar QToolButton#qt_toolbar_ext_button { border:none; background:transparent; }
+-QToolBar QLineEdit { padding:7px 8px; background:#101523; border-color:#2a344b; border-radius:9px; }
+-QToolBar QComboBox { padding:7px 20px 7px 9px; border-radius:9px; background:#101523; }
++QToolBar QLineEdit { padding:6px 8px; background:#101216; border-color:#343740; border-radius:4px; }
++QToolBar QComboBox { padding:6px 20px 6px 9px; border-radius:4px; background:#101216; }
+ QToolBar QComboBox::drop-down { width:20px; border:none; }
+ QToolBar QComboBox::down-arrow { image:url(:/prism/Violet/icons/prism-arrow.svg); width:13px; height:13px; }
+ QToolBar QFrame {color:#2c3347;}
+-QToolButton#prismGraphToggle { border-radius:9px; background:rgba(20,28,46,140); padding:7px; border:1px solid rgba(204,216,255,52); }
+-QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#332456; border-color:#c8abff; }
+-TransferListWidget::item:selected { background:rgba(150,148,239,28); border-bottom:1px solid rgba(197,196,255,52); color:#fff; }
+-TransferListWidget::item:hover { background:rgba(175,194,255,20); }
+-TransferListWidget::item:selected:hover { background:rgba(162,172,255,46); }
+-TransferListWidget::item:focus { border:none; border-bottom:1px solid #c8abff; }
++QToolButton#prismGraphToggle { border-radius:4px; background:transparent; padding:6px; border:1px solid transparent; }
++QToolButton#prismGraphToggle:hover, QToolButton#prismGraphToggle:checked { background:#30284e; }
++QToolButton#prismGraphToggle:focus { border-color:#b6a1ff; }
++TransferListWidget::item:selected { background:#252138; color:#fff; border-bottom:1px solid rgba(204,211,225,22); }
++TransferListWidget::item:hover { background:#1c1f26; }
++TransferListWidget::item:selected:hover { background:#30284e; }
++TransferListWidget::item:focus { border:none; border-bottom:1px solid #b6a1ff; }
+ QWidget#PropertiesWidget, QWidget#pageGeneral, QWidget#scrollAreaWidgetContents, QScrollArea#scrollArea, QWidget#groupBar { background:transparent; }
+-QPushButton#prismTab { padding:8px 11px; color:#a9b4cf; background:transparent; border:1px solid transparent; border-radius:8px; }
+-QPushButton#prismTab:hover { background:#1c2438; color:white; }
+-QPushButton#prismTab:pressed, QPushButton#prismTab:focus { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #332456,stop:1 #211a3b); color:white; border:1px solid #9260ff; }
+-QPushButton#prismDetails { color:#c8abff; background:#211a3b; padding:6px 12px; border:1px solid #332456; }
+-QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#332456; border-color:#9260ff; color:white; }
++QPushButton#prismTab { padding:7px 10px; color:#aeb2bd; background:transparent; border:none; border-bottom:2px solid transparent; border-radius:0; }
++QPushButton#prismTab:hover { background:#1e2128; color:white; }
++QPushButton#prismTab:pressed, QPushButton#prismTab:focus, QPushButton#prismTab:checked { color:white; border-bottom:2px solid #b6a1ff; }
++QPushButton#prismDetails { color:#b6a1ff; background:transparent; padding:5px 10px; border:1px solid transparent; }
++QPushButton#prismDetails:hover, QPushButton#prismDetails:checked { background:#252138; color:white; }
++QPushButton#prismDetails:focus { border-color:#b6a1ff; }
+ QLabel#labelProgressVal, QLabel#labelAverageAvailabilityVal {font-weight:600; color:#c8abff;}
+ QWidget#groupBar QLabel { color:#b9c5e0; }
+-QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#111725; padding:12px 12px 9px; border-radius:13px; }
++QGroupBox#groupTransferBox, QGroupBox#groupInfosBox {background:#16191e; padding:12px 12px 9px; border-radius:4px; }
+ QGroupBox#groupTransferBox QLabel, QGroupBox#groupInfosBox QLabel { color:#a5b1ce; }
+ QGroupBox#groupTransferBox QLabel[openExternalLinks="false"], QLabel#labelInfohash1Val, QLabel#labelInfohash2Val, QLabel#labelSavePathVal { color:#e2e9fa; }
+-QWidget#prismHeader { border:1px solid #37415a; border-radius:12px; background:qlineargradient(x1:0,y1:0,x2:1,y2:0.25,stop:0 #332456,stop:0.62 #161d31,stop:1 #1b293e); }
+-QLabel#prismTitle { color:#f3f5ff; font-size:17px; font-weight:600; background:transparent; }
+-QLabel#prismMode { color:#e3ecff; border:1px solid #495676; padding:5px 12px; border-radius:8px; background:#1b2339; }
+-QLineEdit#prismFindSetting { padding:7px 9px; border-radius:9px; background:#0f1525; }
+-QLineEdit#prismFindSetting:focus { border-color:#c8abff; }
+-QListWidget#tabSelection { padding:6px; border:1px solid #2c344a; border-radius:11px; background:qlineargradient(x1:0,y1:0,x2:0.15,y2:1,stop:0 #151c31,stop:1 #0f1423); }
+-QListWidget#tabSelection::item { padding:6px 10px; color:#c6cee3; border-radius:8px; border:1px solid transparent; }
+-QListWidget#tabSelection::item:selected { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #332456,stop:1 #211a3b); border:1px solid #9260ff; color:white; }
+-QListWidget#tabSelection::item:hover:!selected { background:#202740; }
+-QDialog QGroupBox { background:#111727; border:1px solid #2c344c; padding:0.7em 8px 7px; margin-top:1em; }
+-QDialog QGroupBox::title { font-weight:600; color:#c8abff; }
++QWidget#prismHeader { border:none; border-bottom:1px solid #353941; background:#171a20; }
++QLabel#prismTitle { color:#f2f3f7; font-size:16px; font-weight:600; background:transparent; }
++QLabel#prismMode { color:#b6a1ff; padding:4px 10px; background:transparent; }
++QLineEdit#prismFindSetting { padding:7px 9px; border-radius:4px; background:#111318; }
++QLineEdit#prismFindSetting:focus { border-color:#b6a1ff; }
++QListWidget#tabSelection { padding:4px; border:none; background:#191c22; }
++QListWidget#tabSelection::item { padding:6px 10px; color:#c7c9cf; border-radius:4px; border:1px solid transparent; }
++QListWidget#tabSelection::item:selected { background:#30284e; color:white; }
++QListWidget#tabSelection::item:hover:!selected { background:#252830; }
++QDialog QGroupBox { background:transparent; border:none; border-top:1px solid #353840; border-radius:0; padding:0.8em 8px 7px; margin-top:1em; }
++QDialog QGroupBox::title { font-weight:600; color:#ebedf3; }
+ QDialog QDialogButtonBox QPushButton { padding:7px 14px; }
+-QDialog QDialogButtonBox QPushButton:default { background:#6939c6; border-color:#9260ff; color:white; }
+-QDialog QDialogButtonBox QPushButton:default:hover { background:#9260ff; }
++QDialog QDialogButtonBox QPushButton:default { background:#6552b5; border-color:#7764c8; color:white; }
++QDialog QDialogButtonBox QPushButton:default:hover { background:#7764c8; }
+ QWidget[prismMatch="true"] { background:#332456; color:white; border-radius:4px; }
+-QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#9260ff; }
++QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color:#7764c8; }
+ QLabel#prismIncoming { color:#c9d1e6; }
+ QDialog QComboBox::drop-down { width:20px; border:none; }
+ QDialog QComboBox::down-arrow { image:url(:/prism/Violet/icons/prism-arrow.svg); width:13px; height:13px; }
+ QDialog QGroupBox:disabled { color:#788398; border-color:#222a41; }
+ QDialog QCheckBox:disabled { color:#868ea8; }
+-QWidget#groupBar { background:#0f1524; border-radius:9px; }
+-QDialog#prismJump { background:qradialgradient(cx:0,cy:0,radius:1,fx:0,fy:0,stop:0 #332456,stop:0.65 #101525,stop:1 #0b101c); }
+-QDialog#prismJump QListView { border:1px solid #303951; background:#101522; border-radius:12px; }
+-QLineEdit#prismJumpSearch { font-size:16px; border-radius:11px; padding:11px; background:#121829; border:1px solid #9260ff; }
+-QLabel#prismHint { color:#acb8d1; padding:3px; }
++QWidget#groupBar { background:#15181e; border-radius:0; }
++QDialog#prismJump { background:#171a20; }
++QDialog#prismJump QListView { border:none; border-top:1px solid #333741; background:#14161b; border-radius:0; }
++QLineEdit#prismJumpSearch { font-size:15px; border-radius:4px; padding:10px; background:#111318; border:1px solid #40444f; }
++QLineEdit#prismJumpSearch:focus { border-color:#b6a1ff; }
++QDialog#prismJump QToolButton:checked { color:#b6a1ff; background:transparent; border:none; border-bottom:2px solid #b6a1ff; border-radius:0; }
++QLabel#prismHint { color:#aaafba; padding:3px; }
+diff --git a/src/gui/prismextras.cpp b/src/gui/prismextras.cpp
+index 5575d71..a248e0b 100644
+--- a/src/gui/prismextras.cpp
++++ b/src/gui/prismextras.cpp
+@@ -205,7 +205,7 @@ void Prism::setupTools(QToolBar *tools, QMenu *view, QAction *options, QAction *
+ Prism::Inspector::Inspector(QWidget *parent)
+     : QWidget(parent)
+ {
+-    setFixedHeight(std::max(146, fontMetrics().height() * 6 + 50));
++    setFixedHeight(std::max(96, fontMetrics().height() * 4 + 26));
+     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+     refresh(nullptr);
+ }
+@@ -226,8 +226,9 @@ void Prism::Inspector::refresh(const BitTorrent::Torrent *torrent)
+                 ? u"∞"_s : Utils::String::fromDouble(torrent->realRatio(), 2)};
+     }
+     setToolTip(m_name.isEmpty() ? QString() : Qt::convertFromPlainText(m_name + u'\n' + m_path));
+-    setAccessibleName(torrent ? tr("%1, %2, download %3, upload %4, connections %5, ratio %6")
+-        .arg(m_name, m_size, m_values[0], m_values[1], m_values[2], m_values[3]) : tr("Select a torrent"));
++    setAccessibleName(torrent ? tr("%1, %2, %3% complete, download %4, upload %5, connections %6, ratio %7")
++        .arg(m_name, m_size, Utils::String::fromDouble(std::floor(m_progress * 1000) / 10, 1),
++            m_values[0], m_values[1], m_values[2], m_values[3]) : tr("Select a torrent"));
+     update();
+ }
+ 
+@@ -236,16 +237,10 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
+     QPainter p(this);
+     p.setRenderHint(QPainter::Antialiasing);
+     const QColor ink = palette().color(QPalette::Link);
+-    const QColor quiet(166, 178, 205);
+-    const QColor bright(241, 244, 255);
+-    const QRectF panel = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+-    QLinearGradient fill(0, 0, width(), height() * 1.8);
+-    fill.setColorAt(0, palette().highlight().color().darker(240));
+-    fill.setColorAt(0.42, QColor(19, 23, 40));
+-    fill.setColorAt(1, QColor(16, 23, 37));
+-    p.setBrush(fill);
+-    p.setPen(QColor(174, 198, 250, 52));
+-    p.drawRoundedRect(panel, 14, 14);
++    const QColor quiet(169, 175, 188);
++    const QColor bright(234, 236, 241);
++    p.fillRect(rect(), QColor(21, 24, 30));
++    p.fillRect(0, 0, width(), 1, QColor(50, 54, 64));
+     if (m_name.isEmpty())
+     {
+         p.setPen(quiet);
+@@ -253,53 +248,48 @@ void Prism::Inspector::paintEvent(QPaintEvent *)
+         return;
+     }
+ 
+-    const auto label = [&](QRect box, const QString &text, const QColor &color, int pixels,
+-                           QFont::Weight weight, Qt::Alignment alignment = Qt::AlignLeft | Qt::AlignVCenter)
++    const auto visual = [this](const QRect &r) { return QStyle::visualRect(layoutDirection(), rect(), r); };
++    const auto label = [&](const QRect &box, const QString &text, const QColor &color, bool heading = false)
+     {
+         auto face = font();
+-        face.setPixelSize(pixels);
+-        face.setWeight(weight);
++        if (heading)
++        {
++            face.setPixelSize(std::max(15, fontMetrics().height()));
++            face.setWeight(QFont::DemiBold);
++        }
+         p.setFont(face);
+         p.setPen(color);
+-        p.drawText(box, alignment, p.fontMetrics().elidedText(text, Qt::ElideMiddle, box.width()));
++        p.drawText(visual(box), Qt::AlignLeading | Qt::AlignVCenter,
++            p.fontMetrics().elidedText(text, Qt::ElideMiddle, box.width()));
+     };
+-    const int unit = std::clamp(fontMetrics().height() - 1, 13, 18);
+-    const int left = 110;
+-    const int lower = height() - 43;
+-    const int c = lower / 2 + 2;
+-    const QRect ring(18, c - 37, 74, 74);
+-    p.setBrush(Qt::NoBrush);
+-    p.setPen(QPen(QColor(227, 214, 255, 35), 6));
+-    p.drawEllipse(ring);
+-    QLinearGradient arc(ring.topLeft(), ring.bottomRight());
+-    arc.setColorAt(0, ink.lighter(112));
+-    arc.setColorAt(1, palette().highlight().color().lighter(136));
+-    p.setPen(QPen(arc, 6, Qt::SolidLine, Qt::RoundCap));
+-    if (m_progress > 0)
+-        p.drawArc(ring, 90 * 16, -qRound(m_progress * 360 * 16));
+-    const auto percent = m_progress >= 1 ? u"100%"_s :
+-        Utils::String::fromDouble(std::floor(m_progress * 1000) / 10, 1) + u'%';
+-    label(ring, percent, bright, 15, QFont::DemiBold, Qt::AlignCenter);
+-
+-    const int columns = (width() >= 845) ? 4 : (width() >= 575 ? 2 : 0);
+-    const int nameWidth = columns ? std::max(196, (width() - left) * 35 / 100) : width() - left;
+-    label({left, c - 31, nameWidth - 16, 32}, m_name, bright, unit + 3, QFont::DemiBold);
+-    label({left, c + 3, nameWidth - 16, 24}, m_size, quiet, unit, QFont::Normal);
++    const int line = fontMetrics().height() + 8;
++    const int mid = height() / 2;
++    const int columns = width() >= 900 ? 2 : width() >= 590 ? 1 : 0;
++    const int field = columns ? std::min(width() / (columns + 2), 260) : 0;
++    const int split = width() - field * columns;
++    const int left = 16;
++    label({left, mid - line * 3 / 2, split - 2 * left, line}, m_name, bright, true);
++    label({left, mid - line / 2, split - 2 * left, line}, m_size, quiet);
++    icon(u"directory"_s).paint(&p, visual({left, mid + line - 8, 16, 16}));
++    label({left + 24, mid + line / 2, split - 2 * left - 24, line}, m_path, quiet);
+     const std::array<QString, 4> titles {tr("Download"), tr("Upload"), tr("Connections"), tr("Ratio")};
+-    const int space = (width() - left - nameWidth) / std::max(1, columns);
+-    for (int i = 0; i < columns; ++i)
++    for (int col = 0; col < columns; ++col)
+     {
+-        const int x = left + nameWidth + space * i;
+-        p.setPen(QColor(168, 185, 231, 40));
+-        p.drawLine(x, c - 24, x, c + 24);
+-        label({x + 16, c - 28, space - 18, 23}, titles[i], quiet, unit - 1, QFont::Normal);
+-        const QColor color = (i == 0) ? ink : ((i == 1) ? QColor(93, 225, 197) : bright);
+-        label({x + 16, c, space - 18, 28}, m_values[i], color, unit + 3, QFont::DemiBold);
++        const int x = split + field * col;
++        p.fillRect(visual({x, mid - line, 1, line * 2}), QColor(54, 58, 67));
++        const int gap = 18;
++        const int room = field - 2 * gap;
++        const int cap = std::min(room / 2, std::max(fontMetrics().horizontalAdvance(titles[2 * col]),
++            fontMetrics().horizontalAdvance(titles[2 * col + 1])) + 10);
++        for (int row = 0; row < 2; ++row)
++        {
++            const int i = col * 2 + row;
++            const int y = mid - line + row * line;
++            const QColor color = (i == 0) ? ink : ((i == 1) ? QColor(108, 215, 189) : bright);
++            label({x + gap, y, cap - 6, line}, titles[i], quiet);
++            label({x + gap + cap, y, room - cap, line}, m_values[i], color);
++        }
+     }
+-    p.setPen(QColor(174, 193, 241, 37));
+-    p.drawLine(20, lower, width() - 20, lower);
+-    icon(u"directory"_s).paint(&p, QRect(22, lower + 13, 16, 16));
+-    label({48, lower, width() - 64, 42}, m_path, quiet, unit - 1, QFont::Normal);
+ }
+ 
+ void Prism::setupSettings(QBoxLayout *layout, QListWidget *pages, QStackedWidget *stack)
+@@ -433,7 +423,7 @@ void Prism::setupAddDialog(QBoxLayout *layout, QCheckBox *start, QPushButton *ac
+     name->setObjectName(u"prismIncoming"_s);
+     name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+     name->setMargin(6);
+-    name->setAlignment(Qt::AlignCenter);
++    name->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+     name->setName(window->windowTitle());
+     QObject::connect(window, &QWidget::windowTitleChanged, name, &IncomingName::setName);
+     row->addWidget(name, 1);
+@@ -543,12 +533,12 @@ namespace
+             p->setClipRect(opt.rect);
+             const bool selected = opt.state.testFlag(QStyle::State_Selected);
+             auto highlight = opt.palette.highlight().color();
+-            highlight.setAlpha(selected ? 102 : 55);
++            highlight.setAlpha(selected ? 84 : 33);
+             if (selected || opt.state.testFlag(QStyle::State_MouseOver))
+             {
+-                p->setPen(selected ? opt.palette.link().color() : QColor(Qt::transparent));
++                p->setPen(Qt::NoPen);
+                 p->setBrush(highlight);
+-                p->drawRoundedRect(opt.rect.adjusted(4, 2, -4, -2), 9, 9);
++                p->drawRect(opt.rect);
+             }
+             const int mid = opt.rect.center().y();
+             const int start = opt.rect.left();
+diff --git a/src/gui/transferlistdelegate.cpp b/src/gui/transferlistdelegate.cpp
+index 27f5e12..0c6a627 100644
+--- a/src/gui/transferlistdelegate.cpp
++++ b/src/gui/transferlistdelegate.cpp
+@@ -143,7 +143,7 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
+     if (Prism::enabled())
+     {
+         const bool compact = parent() && parent()->property("prismCompact").toBool();
+-        size.setHeight(std::max(size.height(), option.fontMetrics.height() + (compact ? 14 : 25)));
++        size.setHeight(std::max(size.height(), option.fontMetrics.height() + (compact ? 12 : 20)));
+     }
+     return size;
+ }
+@@ -189,21 +189,15 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
+         painter->setRenderHint(QPainter::Antialiasing);
+         const int h = option.fontMetrics.height() + 8;
+         const auto text = option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight,
+-            std::max(0, option.rect.width() - 36));
+-        const int width = option.fontMetrics.horizontalAdvance(text) + 26;
++            std::max(0, option.rect.width() - 28));
++        const int width = std::max(0, option.rect.width() - 6);
+         const QRect area(option.rect.left() + 5, option.rect.center().y() - h / 2, width, h);
+         const auto logical = [&](const QRect &r) { return QStyle::visualRect(option.direction, option.rect, r); };
+-        QColor tint = ink;
+-        tint.setAlpha(24);
+-        painter->setBrush(tint);
+-        tint.setAlpha(55);
+-        painter->setPen(tint);
+-        painter->drawRoundedRect(logical(area), 7, 7);
+         painter->setPen(Qt::NoPen);
+         painter->setBrush(ink);
+-        painter->drawEllipse(logical(QRect(area.left() + 8, area.center().y() - 2, 5, 5)));
++        painter->drawEllipse(logical(QRect(area.left() + 3, area.center().y() - 2, 6, 6)));
+         painter->setPen(ink);
+-        painter->drawText(logical(area.adjusted(17, 0, -5, 0)), Qt::AlignLeading | Qt::AlignVCenter, text);
++        painter->drawText(logical(area.adjusted(15, 0, -4, 0)), Qt::AlignLeading | Qt::AlignVCenter, text);
+         painter->restore();
+         return;
+     }
+diff --git a/src/gui/transferlistwidget.cpp b/src/gui/transferlistwidget.cpp
+index 3050ea5..bc1fbcb 100644
+--- a/src/gui/transferlistwidget.cpp
++++ b/src/gui/transferlistwidget.cpp
+@@ -161,14 +161,15 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
+         {
+             const int unit = fontMetrics().horizontalAdvance(u'0');
+             setColumnWidth(TransferListModel::TR_QUEUE_POSITION, 5 * unit);
+-            setColumnWidth(TransferListModel::TR_NAME, 39 * unit);
++            setColumnWidth(TransferListModel::TR_NAME, 35 * unit);
+             setColumnWidth(TransferListModel::TR_SIZE, 12 * unit);
+-            setColumnWidth(TransferListModel::TR_STATUS, 18 * unit);
+-            setColumnWidth(TransferListModel::TR_PROGRESS, 18 * unit);
++            setColumnWidth(TransferListModel::TR_STATUS, 16 * unit);
++            setColumnWidth(TransferListModel::TR_PROGRESS, 17 * unit);
+             setColumnWidth(TransferListModel::TR_PEERS, 9 * unit);
+             setColumnWidth(TransferListModel::TR_SEEDS, 9 * unit);
+-            setColumnWidth(TransferListModel::TR_DLSPEED, 15 * unit);
+-            setColumnWidth(TransferListModel::TR_UPSPEED, 15 * unit);
++            setColumnWidth(TransferListModel::TR_DLSPEED, 13 * unit);
++            setColumnWidth(TransferListModel::TR_UPSPEED, 13 * unit);
++            setColumnWidth(TransferListModel::TR_ETA, 10 * unit);
+         }
+         setColumnHidden(TransferListModel::TR_CREATE_DATE, true);
+         setColumnHidden(TransferListModel::TR_ADD_DATE, true);

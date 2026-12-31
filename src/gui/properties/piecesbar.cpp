@@ -34,6 +34,7 @@
 #include <QDebug>
 #include <QHelpEvent>
 #include <QPainter>
+#include "gui/prism.h"
 #include <QPainterPath>
 #include <QToolTip>
 
@@ -178,6 +179,13 @@ void PiecesBar::mouseMoveEvent(QMouseEvent *e)
 void PiecesBar::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
+    QPainterPath border;
+    if (Prism::spatial())
+    {
+        painter.setRenderHint(QPainter::Antialiasing);
+        border.addRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
+        painter.setClipPath(border);
+    }
     QRect imageRect(borderWidth, borderWidth, width() - 2 * borderWidth, height() - 2 * borderWidth);
     if (m_image.isNull())
     {
@@ -200,9 +208,17 @@ void PiecesBar::paintEvent(QPaintEvent *)
         painter.fillRect(targetHighlightRect, highlightedPieceColor());
     }
 
-    QPainterPath border;
-    border.addRect(0, 0, width(), height());
-    painter.setPen(borderColor());
+    if (Prism::spatial())
+    {
+        painter.setClipping(false);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QColor(94, 147, 201, 98));
+    }
+    else
+    {
+        border.addRect(0, 0, width(), height());
+        painter.setPen(borderColor());
+    }
     painter.drawPath(border);
 }
 

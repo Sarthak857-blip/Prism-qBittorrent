@@ -141,7 +141,10 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
     QSize size = QStyledItemDelegate::sizeHint(option, index);
     size.setHeight(std::max(m_nameColHeight, size.height()));
     if (Prism::enabled())
-        size.setHeight(std::max(size.height(), option.fontMetrics.height() + 25));
+    {
+        const bool compact = parent() && parent()->property("prismCompact").toBool();
+        size.setHeight(std::max(size.height(), option.fontMetrics.height() + (compact ? 12 : (Prism::spatial() ? 25 : 20))));
+    }
     return size;
 }
 
@@ -158,15 +161,15 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
         case TorrentState::Uploading:
         case TorrentState::ForcedUploading:
         case TorrentState::StalledUploading:
-            ink = QColor(95, 231, 191);
+            ink = Prism::light() ? QColor(0, 111, 105) : QColor(95, 231, 191);
             break;
         case TorrentState::Error:
         case TorrentState::MissingFiles:
-            ink = QColor(255, 134, 148);
+            ink = Prism::light() ? QColor(181, 27, 66) : QColor(255, 134, 148);
             break;
         case TorrentState::StoppedDownloading:
         case TorrentState::Unknown:
-            ink = QColor(195, 202, 225);
+            ink = Prism::light() ? QColor(55, 77, 105) : QColor(195, 202, 225);
             break;
         case TorrentState::CheckingDownloading:
         case TorrentState::CheckingUploading:
@@ -174,7 +177,7 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
         case TorrentState::StalledDownloading:
         case TorrentState::QueuedDownloading:
         case TorrentState::QueuedUploading:
-            ink = QColor(243, 190, 114);
+            ink = Prism::light() ? QColor(146, 74, 0) : QColor(243, 190, 114);
             break;
         default:
             break;
@@ -186,21 +189,15 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
         painter->setRenderHint(QPainter::Antialiasing);
         const int h = option.fontMetrics.height() + 8;
         const auto text = option.fontMetrics.elidedText(index.data().toString(), Qt::ElideRight,
-            std::max(0, option.rect.width() - 36));
-        const int width = option.fontMetrics.horizontalAdvance(text) + 26;
+            std::max(0, option.rect.width() - 28));
+        const int width = std::max(0, option.rect.width() - 6);
         const QRect area(option.rect.left() + 5, option.rect.center().y() - h / 2, width, h);
         const auto logical = [&](const QRect &r) { return QStyle::visualRect(option.direction, option.rect, r); };
-        QColor tint = ink;
-        tint.setAlpha(24);
-        painter->setBrush(tint);
-        tint.setAlpha(55);
-        painter->setPen(tint);
-        painter->drawRoundedRect(logical(area), 7, 7);
         painter->setPen(Qt::NoPen);
         painter->setBrush(ink);
-        painter->drawEllipse(logical(QRect(area.left() + 8, area.center().y() - 2, 5, 5)));
+        painter->drawEllipse(logical(QRect(area.left() + 3, area.center().y() - 2, 6, 6)));
         painter->setPen(ink);
-        painter->drawText(logical(area.adjusted(17, 0, -5, 0)), Qt::AlignLeading | Qt::AlignVCenter, text);
+        painter->drawText(logical(area.adjusted(15, 0, -4, 0)), Qt::AlignLeading | Qt::AlignVCenter, text);
         painter->restore();
         return;
     }

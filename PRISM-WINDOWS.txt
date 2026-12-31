@@ -1,12 +1,15 @@
-PRISM 2.0   /   qBittorrent 5.3.2   /   Windows x64 preview
+PRISM 2.0 BETA 4   /   qBittorrent 5.3.2   /   Windows x64 preview
 
 Independent, unsigned desktop build. No affiliation or endorsement by the
 qBittorrent project. Prism 2.0 is the interface version. The application
 and its About dialog still identify the qBittorrent base as 5.3.2.
 
+A new profile opens in Glacier. For the dark blue version, select Orbit
+in View > Appearance (next launch), use File > Exit and reopen Prism.
+
 TRY IT SEPARATELY
 
-1. Use File > Exit to close qBittorrent or Prism 1 completely.
+1. Use File > Exit to close qBittorrent or other Prism builds completely.
 2. Extract the entire ZIP to a NEW writable folder. Leave profile, DLLs
    and all plugin folders beside qbittorrent.exe.
 3. Launch qbittorrent.exe there. The title should include Prism 2.0.
@@ -15,17 +18,37 @@ TRY IT SEPARATELY
    can change files and transfer data over a network. Test with a small
    file you have permission to share in a separate download directory.
 
-Keep your existing installation and v1 profile intact. To go back, exit v2
+Keep your existing installation and prior profiles intact. To go back, exit v2
 fully and reopen your previous application. Never use two clients to manage
 the same incomplete files at once. A separate profile keeps settings and
 torrent records apart, but download paths can still point to the same disk.
+
+Prism 2.0 Beta 4 | Windows x64 preview
+
+- The Prism mark at the top of the sidebar collapses or expands the filters.
+- The activity strip shows speed traces only when the past minute includes
+  a non-zero rate. Open the chart for the full history.
+- The transfer list puts percentages next to progress bars. The bars
+  disappear on very narrow columns to leave room for the percentage.
+- General shows the filename and save path together. Use All details
+  for technical information. The highlighted tab is the current view.
+
+- Select two or more transfers to see combined progress by bytes, remaining
+  size and current download and upload rates. The General tab continues to
+  describe the current transfer. The selection bar shows the group.
+- Choose View > Compact transfer rows. This setting survives a restart.
+- Press Ctrl+K. Combine words from the name, status, category or tags in
+  any order. Try "stopped pdf". Narrow results with All, Incomplete,
+  Complete or Errors. All respects the current main table filters.
+- Expand speed history for peak download and upload rates across the
+  selected interval. The interval persists. Samples reset at startup.
 
 QUICK TOUR
 
 - Ctrl+K opens Jump to transfer. Type part of a name in the current filtered
   list, use Up/Down, then Enter to select or Esc to cancel. Ctrl+F in the
   main window still controls the normal filter.
-- Click the qb badge to animate between the sidebar and compact icon rail.
+- Click the Prism mark to animate between the sidebar and compact icon rail.
   View > Interface animations switches off motion in Prism controls.
 - Click the chart button at the top right for 1, 5 or 15 minutes of speed
   history. Move the pointer over the graph to read a sample. Blank time
@@ -37,14 +60,14 @@ QUICK TOUR
   table header context menu to customize columns.
 - Open Options (Alt+O), press Ctrl+F, type a setting such as proxy and pick
   the matching entry. Search includes pages and many labelled controls.
-- The swatches button or View > Appearance (next launch) selects Violet,
-  Azure, Crimson or Classic. Apply with File > Exit and relaunch. An
+- The swatches button or View > Appearance (next launch) selects Glacier,
+  Orbit, Violet, Azure, Crimson or Classic. Apply with File > Exit and relaunch. An
   external custom theme takes precedence. Disable it and relaunch to
   restore the built-in options.
 
 This build passed static Windows dependency checks. The native interface
 was tested on Linux offscreen using local synthetic files. Windows startup,
 native title-bar effects, tray, file integration, live network transfers
-and updates still need validation for v2. New UI labels are in English.
+and updates still need validation for this build. New UI labels are in English.
 See Licenses and SHA256SUMS.txt. The complete corresponding source and
-review patch are in Prism-2.0-Source.zip.
+review patch are in Prism-Beta4-Source.zip.

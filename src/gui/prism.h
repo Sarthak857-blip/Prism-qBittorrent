@@ -17,6 +17,9 @@ namespace Prism
 {
     QString scheme();
     bool enabled();
+    bool spatial();
+    bool light();
+    void addBackdrop(QWidget *widget);
     QSplitter *createSplitter(QWidget *parent);
     void installMenu(QMenu *view);
     void styleAddButton(QToolBar *toolbar, QAction *action);

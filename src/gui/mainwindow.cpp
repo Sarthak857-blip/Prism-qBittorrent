@@ -29,6 +29,7 @@
 
 #include "mainwindow.h"
 #include "prism.h"
+#include "base/settingsstorage.h"
 #include "prismextras.h"
 
 #include <QtProcessorDetection>
@@ -283,7 +284,7 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     if (Prism::enabled())
     {
         auto filterPalette = m_columnFilterEdit->palette();
-        filterPalette.setColor(QPalette::PlaceholderText, QColor(162, 175, 200));
+        filterPalette.setColor(QPalette::PlaceholderText, Prism::light() ? QColor(69, 98, 129) : QColor(162, 175, 200));
         m_columnFilterEdit->setPalette(filterPalette);
     }
 
@@ -561,10 +562,31 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     Prism::installMenu(m_ui->menuView);
     if (Prism::enabled())
     {
-        m_ui->centralWidgetLayout->setContentsMargins(9, 8, 9, 8);
-        m_ui->toolBar->setIconSize(QSize(20, 20));
+        if (Prism::spatial())
+        {
+            m_ui->centralWidgetLayout->setContentsMargins(16, 12, 16, 14);
+            Prism::addBackdrop(m_ui->centralWidget);
+            hSplitter->setHandleWidth(13);
+            m_propertiesWidget->setAttribute(Qt::WA_StyledBackground);
+        }
+        else
+            m_ui->centralWidgetLayout->setContentsMargins(0, 0, 0, 0);
+        m_ui->toolBar->setIconSize(QSize(18, 18));
         Prism::styleAddButton(m_ui->toolBar, m_ui->actionOpen);
         Prism::setupTools(m_ui->toolBar, m_ui->menuView, m_ui->actionOptions, m_ui->actionLock);
+        auto *compact = m_ui->menuView->addAction(tr("Compact transfer rows"));
+        compact->setObjectName(u"prismCompactRows"_s);
+        compact->setCheckable(true);
+        const QString densityKey = u"Appearance/PrismCompactRows"_s;
+        compact->setChecked(SettingsStorage::instance()->loadValue<bool>(densityKey, false));
+        m_transferListWidget->setProperty("prismCompact", compact->isChecked());
+        connect(compact, &QAction::toggled, this, [this, densityKey](const bool checked)
+        {
+            SettingsStorage::instance()->storeValue(densityKey, checked);
+            m_transferListWidget->setProperty("prismCompact", checked);
+            m_transferListWidget->doItemsLayout();
+        });
+
         auto *jump = m_ui->menuView->addAction(tr("Jump to transfer"));
         jump->setObjectName(u"prismJumpAction"_s);
         jump->setShortcut(Qt::CTRL | Qt::Key_K);
@@ -639,7 +661,7 @@ void MainWindow::setTitleSuffix(const QString &suffix)
     const auto emDash = QChar(0x2014);
     const QString separator = u' ' + emDash + u' ';
     m_windowTitle = QStringLiteral("qBittorrent " QBT_VERSION)
-        + (Prism::enabled() ? separator + u"Prism 2.0"_s : QString())
+        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 4"_s : QString())
         + (!suffix.isEmpty() ? (separator + suffix) : QString());
 
     refreshWindowTitle();

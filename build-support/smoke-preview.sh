@@ -11,7 +11,7 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" QT_QPA
 export PRISM_ISOLATED_TEST=1
 python3 "$source_dir/fixtures.py"
 printf 'Results will be written in %s\n' "$test_root"
-for style in Violet Azure Crimson Classic; do
+for style in Glacier Orbit Violet Azure Crimson Classic; do
     base="$test_root/$style"
     mkdir -p "$base/qBittorrent/config"
     cat >"$base/qBittorrent/config/qBittorrent.conf" <<CONF
@@ -38,6 +38,11 @@ CONF
         grep -F 'Table rows 7' resume.log
         test -s selected.png
         if [ "$style" != Classic ]; then
+            grep -F "Summary true" resume.log
+            grep -F "Summary hidden true" resume.log
+            grep -F "Saved density true" resume.log
+            grep -F "Empty search 0" resume.log
+            grep -F 'Scope "All" 7' resume.log
             grep -F 'Jump matches 1' resume.log
             grep -F 'Orion reference library.tar' resume.log |grep -F 'Jump selection'
             test -s graph.png

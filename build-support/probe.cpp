@@ -1,3 +1,4 @@
+#include <QEventLoop>
 // This test harness is linked only into the dedicated Linux offscreen test build.
 #include <QApplication>
 #include "base/bittorrent/session.h"
@@ -64,6 +65,25 @@ static void testGui()
                 }
                 QTimer::singleShot(500,mw,[mw]{
                     mw->grab().save(QStringLiteral("selected.png"));
+                    if (auto *compact = mw->findChild<QAction *>(QStringLiteral("prismCompactRows")))
+                    {
+                        qInfo() << "Saved density" << compact->isChecked();
+                        compact->setChecked(true);
+                        for (auto *v : mw->findChildren<QTreeView *>()) if (v->inherits("TransferListWidget"))
+                        {
+                            v->selectAll();
+                            qInfo() << "Compact height" << v->visualRect(v->model()->index(0, 1)).height();
+                        }
+                        QEventLoop settle;
+                        QTimer::singleShot(120, &settle, &QEventLoop::quit);
+                        settle.exec();
+
+                        {
+                            auto *summary = mw->findChild<QWidget *>(QStringLiteral("prismSelectionSummary"));
+                            if (summary) qInfo() << "Summary" << summary->isVisible() << summary->accessibleName();
+                            mw->grab().save(QStringLiteral("collection.png"));
+                        }
+                    }
                     if (auto *btn = mw->findChild<QPushButton *>(QStringLiteral("prismDetails")); btn && btn->isVisible())
                     {
                         btn->click();
@@ -88,7 +108,21 @@ static void testGui()
                         {
                             dialog->grab().save(QStringLiteral("jump.png"));
                             auto *edit=dialog->findChild<QLineEdit*>(QStringLiteral("prismJumpSearch"));
-                            edit->setText(QStringLiteral("Orion"));
+                            for (const auto &label : {QStringLiteral("Complete"), QStringLiteral("Incomplete"),
+                                    QStringLiteral("Errors"), QStringLiteral("All")})
+                            {
+                                for (auto *button : dialog->findChildren<QToolButton *>())
+                                {
+                                    if (button->text() == label)
+                                    {
+                                        button->click();
+                                        qInfo() << "Scope" << label << dialog->findChild<QListView *>()->model()->rowCount();
+                                    }
+                                }
+                            }
+                            edit->setText(QStringLiteral("unlikelyzeromatch"));
+                            qInfo() << "Empty search" << dialog->findChild<QListView *>()->model()->rowCount();
+                            edit->setText(QStringLiteral("  LIBRARY   oriON stopped "));
                             qApp->processEvents();
                             qInfo()<<"Jump matches"<<dialog->findChild<QListView*>()->model()->rowCount();
                             if (dialog->findChild<QListView*>()->model()->rowCount()) emit edit->returnPressed();
@@ -105,6 +139,8 @@ static void testGui()
                     }
                     mw->resize(900,700);
                     QTimer::singleShot(420,mw,[mw]{
+                        if (auto *summary = mw->findChild<QWidget *>(QStringLiteral("prismSelectionSummary")))
+                            qInfo() << "Summary hidden" << summary->isHidden();
                         mw->grab().save(QStringLiteral("rail.png"));
                         for(auto *btn: mw->findChildren<QToolButton*>())if(btn->toolTip().contains(QStringLiteral("collapse the filters")))btn->click();
                         mw->resize(1440,900);
@@ -121,8 +157,13 @@ static void testGui()
                                     if (completion->completionCount())
                                     {
                                         emit completion->activated(completion->completionModel()->index(0,0));
-                                        qApp->processEvents();
-                                        w->grab().save(QStringLiteral("found.png"));
+                                        QTimer::singleShot(120, w, [w]
+                                        {
+                                            w->grab().save(QStringLiteral("found.png"));
+                                            qInfo() << "Settings capture finished";
+                                            qApp->quit();
+                                        });
+                                        return;
                                     }
                                 }
                             }
@@ -133,6 +174,6 @@ static void testGui()
             });
         }
     });
-    QTimer::singleShot(7700,qApp,[]{qApp->quit();});
+    // The outer runner owns the timeout. Never destroy a window mid-capture.
 }
 Q_COREAPP_STARTUP_FUNCTION(testGui)
