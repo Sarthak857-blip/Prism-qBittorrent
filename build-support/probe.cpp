@@ -1,3 +1,4 @@
+#include <QKeyEvent>
 #include <QEventLoop>
 // This test harness is linked only into the dedicated Linux offscreen test build.
 #include <QApplication>
@@ -64,6 +65,69 @@ static void testGui()
                     }
                 }
                 QTimer::singleShot(500,mw,[mw]{
+                    if (auto *dash=mw->findChild<QAction *>(QStringLiteral("prismDashboard")); dash && dash->isChecked())
+                    {
+                        auto *cards=mw->findChild<QTreeView *>(QStringLiteral("studioTransfers"));
+                        auto *filter=mw->findChild<QLineEdit *>(QStringLiteral("studioSearch"));
+                        auto *completed=mw->findChild<QAbstractButton *>(QStringLiteral("studioStatus3"));
+                        auto *all=mw->findChild<QAbstractButton *>(QStringLiteral("studioStatus0"));
+                        auto *toTable=mw->findChild<QAbstractButton *>(QStringLiteral("studioTable"));
+                        if (!cards || !filter || !completed || !all || !toTable) qFatal("Missing dashboard controls");
+                        qInfo()<<"Dashboard visible"<<cards->isVisible()<<cards->size()<<cards->currentIndex().data()<<cards->selectionModel()->selectedRows().size();
+                        cards->scrollTo(cards->currentIndex(),QAbstractItemView::PositionAtCenter);
+                        qApp->processEvents();
+                        mw->grab().save(QStringLiteral("studio.png"));
+                        if (cards->model()->rowCount()==7)
+                        {
+                            if (auto *density=mw->findChild<QAbstractButton *>(QStringLiteral("studioDensity")))
+                            {
+                                const int tall=cards->visualRect(cards->currentIndex()).height();
+                                density->click();
+                                qApp->processEvents();
+                                const int dense=cards->visualRect(cards->currentIndex()).height();
+                                qInfo()<<"Density test"<<tall<<dense;
+                                mw->grab().save(QStringLiteral("dense.png"));
+                                density->click();
+                                qApp->processEvents();
+                            }
+                            completed->click();
+                            qApp->processEvents();
+                            qInfo()<<"Completed filter"<<cards->model()->rowCount();
+                            all->click();
+                            qApp->processEvents();
+                            cards->setFocus();
+                            QKeyEvent move(QEvent::KeyPress,Qt::Key_Down,Qt::NoModifier);
+                            QApplication::sendEvent(cards,&move);
+                            qApp->processEvents();
+                            qInfo()<<"Shared selection"<<cards->selectionModel()->selectedRows().size()<<cards->currentIndex().data();
+                            auto advance=[](int delay){QEventLoop loop;QTimer::singleShot(delay,&loop,&QEventLoop::quit);loop.exec();};
+                            filter->setText(QStringLiteral("Atlas"));
+                            emit filter->textEdited(filter->text());
+                            advance(500);
+                            qInfo()<<"Studio search"<<cards->model()->rowCount();
+                            filter->clear();
+                            emit filter->textEdited(QString());
+                            advance(500);
+                            qInfo()<<"Clear search"<<cards->model()->rowCount();
+                            cards->setCurrentIndex(cards->model()->index(3,1));
+                            mw->resize(1040,680);
+                            advance(75);
+                            mw->grab().save(QStringLiteral("small.png"));
+                            mw->resize(820,610);
+                            advance(75);
+                            mw->grab().save(QStringLiteral("thin.png"));
+                            mw->resize(1440,900);
+                            advance(75);
+                        }
+                        toTable->click();
+                        qApp->processEvents();
+                        qInfo()<<"Returned to table"<<!cards->isVisible();
+                        dash->trigger();
+                        qApp->processEvents();
+                        qInfo()<<"Reopened dashboard"<<cards->isVisible();
+                        dash->trigger();
+                        qApp->processEvents();
+                    }
                     mw->grab().save(QStringLiteral("selected.png"));
                     if (auto *compact = mw->findChild<QAction *>(QStringLiteral("prismCompactRows")))
                     {

@@ -105,6 +105,7 @@
 #include "transferlistmodel.h"
 #include "transferlistwidget.h"
 #include "ui_mainwindow.h"
+#include "prismworkspace.h"
 #include "uithememanager.h"
 #include "utils.h"
 #include "utils/keysequence.h"
@@ -597,6 +598,53 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
         });
     }
 
+
+    if (Prism::scheme() == u"Orbit")
+    {
+        auto *dashboard = m_ui->menuView->addAction(tr("Transfer dashboard"));
+        dashboard->setObjectName(u"prismDashboard"_s);
+        dashboard->setCheckable(true);
+        dashboard->setShortcut(Qt::Key_F6);
+        addAction(dashboard);
+        auto *menu = new QMenu(this);
+        for (auto *entry : m_ui->menubar->actions())
+            menu->addAction(entry);
+        auto *studio = new Prism::Studio::Workspace(m_ui->centralWidget, m_transferListWidget,
+            m_columnFilterEdit, m_columnFilterComboBox, dashboard, m_ui->actionOpen,
+            m_ui->actionDownloadFromURL, m_ui->actionOptions, menu, m_propertiesWidget->tabBar());
+        studio->hide();
+        m_ui->centralWidgetLayout->addWidget(studio);
+        const auto key = u"Appearance/PrismDashboard"_s;
+        const auto layout = [this, studio](bool on)
+        {
+            if (on) displayTransferTab();
+            m_tabs->setVisible(!on);
+            m_ui->menubar->setVisible(!on);
+            m_ui->toolBar->setVisible(!on && Preferences::instance()->isToolbarDisplayed());
+            if (m_statusBar) m_statusBar->setVisible(!on);
+            m_ui->centralWidgetLayout->setContentsMargins(on ? QMargins() : QMargins(16, 12, 16, 14));
+            studio->setVisible(on);
+            if (on) studio->focusTransfers();
+            else if (m_tabs->currentIndex() == 0) m_transferListWidget->setFocus();
+        };
+        connect(dashboard, &QAction::toggled, studio, [layout,key](bool on)
+        {
+            layout(on);
+            SettingsStorage::instance()->storeValue(key, on);
+        });
+        connect(m_tabs.data(), &QTabWidget::currentChanged, studio, [dashboard](int index)
+        {
+            if (index != 0) dashboard->setChecked(false);
+        });
+        connect(pref, &Preferences::changed, studio, [dashboard,layout]
+        {
+            if (dashboard->isChecked()) layout(true);
+        }, Qt::QueuedConnection);
+        for (auto *action : {m_ui->actionTopToolBar, m_ui->actionShowStatusbar, m_ui->actionShowFiltersSidebar})
+            connect(action, &QAction::triggered, studio, [dashboard]{dashboard->setChecked(false);});
+        dashboard->setChecked(SettingsStorage::instance()->loadValue<bool>(key, true));
+    }
+
     // Start watching the executable for updates
     m_executableWatcher = new QFileSystemWatcher(this);
     connect(m_executableWatcher, &QFileSystemWatcher::fileChanged, this, &MainWindow::notifyOfUpdate);
@@ -661,7 +709,7 @@ void MainWindow::setTitleSuffix(const QString &suffix)
     const auto emDash = QChar(0x2014);
     const QString separator = u' ' + emDash + u' ';
     m_windowTitle = QStringLiteral("qBittorrent " QBT_VERSION)
-        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 4"_s : QString())
+        + (Prism::enabled() ? separator + u"Prism 2.0 Beta 5"_s : QString())
         + (!suffix.isEmpty() ? (separator + suffix) : QString());
 
     refreshWindowTitle();

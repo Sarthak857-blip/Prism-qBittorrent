@@ -1027,7 +1027,7 @@ QString Prism::scheme()
     {
         if (Preferences::instance()->useCustomUITheme())
             return QString();
-        const auto name = SettingsStorage::instance()->loadValue<QString>(STYLE_KEY, u"Glacier"_s);
+        const auto name = SettingsStorage::instance()->loadValue<QString>(STYLE_KEY, u"Orbit"_s);
         if ((name == u"Glacier") || (name == u"Orbit") || (name == u"Violet") || (name == u"Azure") || (name == u"Crimson"))
             return name;
         return QString();

@@ -33,10 +33,22 @@ PortForwardingEnabled=false
 CONF
     (
         cd "$base"
-        PRISM_FIXTURE_RECHECK=1 timeout 20 "$app" --profile="$base" --add-stopped=true --skip-dialog=true "$test_root"/showcase/*.torrent >first.log 2>&1
-        timeout 20 "$app" --profile="$base" >resume.log 2>&1
+        PRISM_FIXTURE_RECHECK=1 timeout 50 "$app" --profile="$base" --add-stopped=true --skip-dialog=true "$test_root"/showcase/*.torrent >first.log 2>&1
+        if [ "$style" = Orbit ]; then
+            sed -i 's/^PrismDashboard=false/PrismDashboard=true/' qBittorrent/config/qBittorrent.conf
+        fi
+        timeout 50 "$app" --profile="$base" >resume.log 2>&1
         grep -F 'Table rows 7' resume.log
         test -s selected.png
+        if [ "$style" = Orbit ]; then
+            test -s studio.png
+            test -s dense.png
+            grep -F "Completed filter 2" resume.log
+            grep -F "Studio search 1" resume.log
+            grep -F "Clear search 7" resume.log
+            grep -F "Returned to table true" resume.log
+            grep -F "Reopened dashboard true" resume.log
+        fi
         if [ "$style" != Classic ]; then
             grep -F "Summary true" resume.log
             grep -F "Summary hidden true" resume.log

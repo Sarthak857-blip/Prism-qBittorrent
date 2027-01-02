@@ -1,18 +1,20 @@
-# Prism 2.0 Beta 4 for qBittorrent
+# Prism 2.0 Beta 5 for qBittorrent
 
 **Windows x64 · Native Qt desktop · Independent beta**
 
 Prism gives qBittorrent a compact transfer view, searchable settings and a live speed history. The desktop changes build on [qBittorrent 5.3.2](https://github.com/qbittorrent/qBittorrent/tree/release-5.3.2). The original BitTorrent engine source is unchanged.
 
-![Glacier desktop](Previews/Glacier-selected.png)
+![Orbit dashboard](Previews/Dashboard.png)
 
-[Orbit desktop](Previews/Orbit-selected.png) · [Multiple selections](Previews/Glacier-collection.png)
+[Compact cards](Previews/Dashboard-compact.png) · [Small window](Previews/Dashboard-small.png) · [Table view](Previews/Orbit-selected.png) · [Glacier](Previews/Glacier-selected.png)
 
-[Beta 4 changes and validation](RELEASE.md)
+[Beta 5 changes and validation](RELEASE.md)
 
 ## Try the Windows build
 
-This repository contains the [source and build instructions](PRISM.md). Check [Releases](https://github.com/Sarthak857-blip/Prism-qBittorrent/releases) for available Windows packages. The portable preview is unsigned.
+[Windows x64 prereleases](https://github.com/Sarthak857-blip/Prism-qBittorrent/releases) · [Build from source](PRISM.md)
+
+Look for **Prism-Beta5-Win64.zip** under Beta 5. This portable build is unsigned and Windows runtime testing is pending. Press **F6** in Orbit to switch between the dashboard and table.
 
 If you have the portable Windows ZIP, follow these steps.
 
@@ -23,7 +25,13 @@ If you have the portable Windows ZIP, follow these steps.
 
 [Windows guide and rollback](PRISM-WINDOWS.txt) · [Release notes](RELEASE.md) · [Beta test checklist](TESTING.md)
 
-## Find what you need
+## Dashboard
+
+Choose a transfer to expand it. Select a progress bar on the right to jump to its transfer. The chart shows up to twelve items in the current sort order. The session panel displays live payload rates and connected peers. Select the chart button there to open Speed.
+
+The dashboard shares the table selection and filters. Press **F6** to switch between them in Orbit. Double-click a row to inspect General or use the three dots in Files to inspect Content. The side panels adapt as the window narrows. The upper-right menu contains the desktop commands.
+
+## Table view
 
 | Task | Control |
 | --- | --- |
@@ -37,7 +45,7 @@ If you have the portable Windows ZIP, follow these steps.
 
 ## Choose your colour
 
-Glacier is the default on a new profile. Orbit pairs the same layout with deep blue glass. Violet remains available. Select **View → Appearance (next launch)** and restart using **File → Exit** to switch. Classic restores the standard interface. An external theme overrides this choice.
+Orbit is the default on a new profile. The dashboard is available in Orbit. Glacier, Violet, Azure and Crimson retain their table layouts. Select **View → Appearance (next launch)** and restart using **File → Exit** to switch. Classic restores the standard interface. An external theme overrides this choice.
 
 | Azure | Crimson |
 | --- | --- |

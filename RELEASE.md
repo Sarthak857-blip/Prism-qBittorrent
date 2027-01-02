@@ -1,21 +1,13 @@
-# Prism 2.0 Beta 4
+# Prism 2.0 Beta 5
 
-This Windows x64 preview introduces two new appearances for the native desktop client. Glacier opens by default with a fresh profile. Orbit uses a deep blue background. Existing theme selections are preserved.
+This prerelease adds a native transfer dashboard to the Orbit theme. Select a row for its details, open the file location or use the chart to move between transfers. Choose **Table view** or press **F6** to reach the original columns, file priorities and technical details. The complete menu is in the upper-right corner.
 
-## Desktop changes
+[Dashboard](Previews/Dashboard.png) · [Compact cards](Previews/Dashboard-compact.png) · [Narrow window](Previews/Dashboard-narrow.png) · [Empty profile](Previews/Dashboard-empty.png) · [Patch from Beta 4](Beta4-to-Beta5.patch)
 
-- The sidebar, transfer table and inspector sit on separate curved glass surfaces. The background and highlights are painted in Qt. Prism does not capture or blur other windows.
-- Both palettes carry through to the toolbar, progress bars, selection states, filters, settings and add dialog.
-- The General panel leaves room for the transfer list at high scaling. Drag its divider to adjust the split.
+## Checks and limitations
 
-To switch themes, open **View → Appearance (next launch)**. Choose a theme, use **File → Exit** and reopen the application.
+The screenshots show the Linux Qt client rendering local synthetic data with the offscreen platform. The largest capture is 2880 × 1800. Windows fonts and borders can differ. The profile in the Windows package starts empty.
 
-[Glacier](Previews/Glacier-selected.png) · [Orbit](Previews/Orbit-selected.png) · [Changes since Beta 3](Beta3-to-Beta4.patch)
+The Linux tests covered selection, searching, switching views, density, filtered counts and different window sizes. The existing table and other themes were also checked. The dashboard uses the original desktop model. The qBittorrent engine and WebUI source are unchanged.
 
-## Verification
-
-The 2880 × 1800 screenshots show the running Linux Qt interface at 200% scale with seven local, synthetic transfers. The offscreen tests exercised search, selection, the inspector, preferences and the add dialog. Windows may render fonts and window borders differently.
-
-The Windows build is unsigned. Static checks found no missing imports between bundled binaries. Windows startup, shell integration, tray behavior and live transfers require a Windows test. Keep your working installation and profile separate.
-
-The cumulative patch applies to qBittorrent 5.3.2. Source under src outside the desktop GUI is unchanged.
+The unsigned Windows x64 package passed static dependency checks. Windows startup, live transfers, tray operation and shell integration have not been tested in this build. Use a separate folder and keep your working installation intact.

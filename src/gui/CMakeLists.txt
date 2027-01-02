@@ -79,6 +79,7 @@ add_library(qbt_gui STATIC
     prism.cpp
     prismextras.cpp
     prismextras.h
+    prismworkspace.h
     progressbarpainter.h
     properties/downloadedpiecesbar.h
     properties/peerlistsortmodel.h

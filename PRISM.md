@@ -6,7 +6,11 @@ This is an independent, unsigned preview for Windows x64, based on [qBittorrent 
 
 Prism uses C++ and Qt Widgets. The application changes are confined to src/gui. The source for the BitTorrent engine, session handling, file operations and WebUI is unchanged. Existing actions and data models continue to handle torrent commands. Dialogs share the palette and control styling while retaining their original workflows. Windows can still draw its own title bar, file picker and other system controls.
 
-### Changes in version 2
+### Orbit dashboard
+
+On a new profile the Orbit dashboard opens automatically. F6 toggles between the dashboard and the table. The dashboard uses the same transfer model and selection as the table. The workspace retains its compact mode independently of the table density. Background artwork and icons are drawn locally. The scenic backdrop is part of the application.
+
+### Table features in version 2
 
 - The native toolbar groups priority actions and provides access to the built-in colour choices. The application title identifies Prism 2.0. On Windows, the app requests a native frame suited to the selected palette and the system main-window backdrop where available. Windows retains its snap, minimize and maximize controls. The glass highlights within the client area use Qt painting.
 - Click the **Prism** mark for an animated compact sidebar with shared selection. View → Interface animations disables the sidebar transition, selection highlight motion and progress interpolation. These transitions stop when idle.
